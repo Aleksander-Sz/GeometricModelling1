@@ -18,10 +18,32 @@ PathSimulator::PathSimulator()
 
 void PathSimulator::LoadGCode(const char* filename)
 {
+	// Parse tool information from the file extension.
+	const std::string extension =
+		std::filesystem::path(filename).extension().string();
+
+	if (extension.size() != 4 ||
+		(extension[1] != 'f' && extension[1] != 'k') ||
+		!std::isdigit(static_cast<unsigned char>(extension[2])) ||
+		!std::isdigit(static_cast<unsigned char>(extension[3])))
+	{
+		return;
+		// Wrong extension
+	}
+
+	isToolSpherical = (extension[1] == 'k');
+
+	toolDiameter = static_cast<float>(
+		(extension[2] - '0') * 10 + (extension[3] - '0'));
+
+	if (toolDiameter <= 0.0f)
+		return; // Wrong diameter
+
+	simulationInProgress = false;
 	commands.clear();
 	std::ifstream file(filename);
 	if (!file.is_open())
-		throw(std::runtime_error("Could not open file"));
+		return; // Failed to open file
 	std::string line;
 	while (std::getline(file, line))
 	{
@@ -34,7 +56,6 @@ void PathSimulator::StartSimulation()
 {
 	if (commands.size() < 1)
 		return;
-	Material.ResetHeight(materialHeight);
 	simulationInProgress = true;
 	finishedSteps = 0;
 	startTimestamp = std::chrono::high_resolution_clock::now();
@@ -49,9 +70,10 @@ void PathSimulator::Draw(Shader& shader)
 		// get time difference
 		auto newTimestamp = std::chrono::high_resolution_clock::now();
 		auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(newTimestamp - startTimestamp);
-		long long elapsedMiliseconds = duration.count();
-		size_t simulationStep = elapsedMiliseconds / millisecondsPerStep;
-		float stepProgress = (float)(elapsedMiliseconds % millisecondsPerStep) / millisecondsPerStep;
+		long long elapsedMilliseconds = duration.count();
+
+		size_t simulationStep = (size_t)((float)elapsedMilliseconds * stepsPerSecond) / 1000;
+		float stepProgress = (float)((int)((float)elapsedMilliseconds * stepsPerSecond) % 1000) / 1000;
 		if (simulationStep >= commands.size()-1)
 		{
 			simulationInProgress = false;
@@ -73,11 +95,11 @@ void PathSimulator::Draw(Shader& shader)
 
 			// Remove the material if the next segment is finished
 
-			if (simulationStep > finishedSteps)
+			while (simulationStep > finishedSteps)
 			{
-				aa::vec3 start = commands[simulationStep - 1].xyz();
-				aa::vec3 end = commands[simulationStep].xyz();
-				Material.ApplyToolpathSegment(start, end, toolDiameter);
+				aa::vec3 start = commands[finishedSteps].xyz();
+				aa::vec3 end = commands[finishedSteps + 1].xyz();
+				Material.ApplyToolpathSegment(start, end, toolDiameter, isToolSpherical);
 				finishedSteps++;
 			}
 		}
@@ -165,10 +187,10 @@ GCommand::GCommand(std::string line)
 			if (!val_str.empty()) {
 				float value = std::stof(val_str);
 				if (param_letter == 'X')
-					prevX = x = value;
-				else if (param_letter == 'Y')
+					prevX = x = -value;
+				else if (param_letter == 'Z') // Z and Y swapped on purpose
 					prevY = y = value;
-				else if (param_letter == 'Z')
+				else if (param_letter == 'Y')
 					prevZ = z = value;
 			}
 		}
@@ -183,12 +205,13 @@ aa::vec3 GCommand::xyz()
 	return aa::vec3(x, y, z);
 }
 
-MachinedMaterial::MachinedMaterial(float x, float z, unsigned int _resolutionX, unsigned int _resolutionZ)
+MachinedMaterial::MachinedMaterial(float x, float z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset)
 {
 	resolutionX = _resolutionX;
 	resolutionZ = _resolutionZ;
 	sizeX = x;
 	sizeZ = z;
+	offset = _offset;
 	heights.assign(static_cast<size_t>(resolutionX + 1) * (resolutionZ + 1), 0.0f);
 
 	glGenVertexArrays(1, &VAO);
@@ -204,9 +227,9 @@ MachinedMaterial::MachinedMaterial(float x, float z, unsigned int _resolutionX, 
 			float xval = x * static_cast<float>(i) / resolutionX;
 			float yval = 0.0f;
 			float zval = z * static_cast<float>(j) / resolutionZ;
-			vertices.push_back(xval);
+			vertices.push_back(xval + offset.x);
 			vertices.push_back(yval);
-			vertices.push_back(zval);
+			vertices.push_back(zval + offset.z);
 			// uv coords
 			vertices.push_back(static_cast<float>(i) / resolutionX);
 			vertices.push_back(static_cast<float>(j) / resolutionZ);
@@ -287,15 +310,18 @@ void MachinedMaterial::Draw(Shader& shader)
 	shader.setVec3("color", aa::vec3(0.8f, 0.8f, 0.8f));
 	shader.setMat4("model", aa::mat4::identity());
 	shader.setInt("useHeight", 1);
+	shader.setVec2("materialSize", aa::vec2(sizeX, sizeZ));
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, heightTexture);
 	shader.setInt("heightMap", 0);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glEnable(GL_DEPTH_TEST);
 	glBindVertexArray(VAO);
 	glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
 	glBindVertexArray(0);
 	glBindTexture(GL_TEXTURE_2D, 0);
 	shader.setInt("useHeight", 0);
+	glDisable(GL_DEPTH_TEST);
 }
 
 void MachinedMaterial::ResetHeight(float height)
@@ -324,7 +350,8 @@ void MachinedMaterial::ResetHeight(float height)
 void MachinedMaterial::ApplyToolpathSegment(
 	const aa::vec3& start,
 	const aa::vec3& end,
-	float toolDiameter)
+	float toolDiameter,
+	bool isSpherical)
 {
 	if (toolDiameter <= 0.0f)
 		return;
@@ -335,9 +362,21 @@ void MachinedMaterial::ApplyToolpathSegment(
 	const unsigned int width = resolutionX + 1;
 	const unsigned int heightCount = resolutionZ + 1;
 
+	const aa::vec3 localStart(
+		start.x - offset.x,
+		start.y - offset.y,
+		start.z - offset.z
+	);
+
+	const aa::vec3 localEnd(
+		end.x - offset.x,
+		end.y - offset.y,
+		end.z - offset.z
+	);
+
 	// Tool movement in the horizontal XZ plane.
-	const float dx = end.x - start.x;
-	const float dz = end.z - start.z;
+	const float dx = localEnd.x - localStart.x;
+	const float dz = localEnd.z - localStart.z;
 	const float lengthSquared = dx * dx + dz * dz;
 
 	// Ignore purely vertical movements.
@@ -346,10 +385,10 @@ void MachinedMaterial::ApplyToolpathSegment(
 
 	// Limit iteration to the segment's bounding box,
 	// expanded by the tool radius.
-	const float minX = std::min(start.x, end.x) - radius;
-	const float maxX = std::max(start.x, end.x) + radius;
-	const float minZ = std::min(start.z, end.z) - radius;
-	const float maxZ = std::max(start.z, end.z) + radius;
+	const float minX = std::min(localStart.x, localEnd.x) - radius;
+	const float maxX = std::max(localStart.x, localEnd.x) + radius;
+	const float minZ = std::min(localStart.z, localEnd.z) - radius;
+	const float maxZ = std::max(localStart.z, localEnd.z) + radius;
 
 	const int firstI = std::max(0, static_cast<int>(std::ceil(minX / sizeX * resolutionX)));
 
@@ -370,26 +409,37 @@ void MachinedMaterial::ApplyToolpathSegment(
 			const float z = sizeZ * static_cast<float>(j) / resolutionZ;
 
 			// Vector from segment start to this grid vertex.
-			const float px = x - start.x;
-			const float pz = z - start.z;
+			const float px = x - localStart.x;
+			const float pz = z - localStart.z;
 
 			// Closest-point parameter along the segment.
 			float t = (px * dx + pz * dz) / lengthSquared;
 			t = std::clamp(t, 0.0f, 1.0f);
 
 			// Closest point on the toolpath in XZ.
-			const float closestX = start.x + t * dx;
-			const float closestZ = start.z + t * dz;
+			const float closestX = localStart.x + t * dx;
+			const float closestZ = localStart.z + t * dz;
 
 			const float ex = x - closestX;
 			const float ez = z - closestZ;
 
-			if (ex * ex + ez * ez > radiusSquared)
+			const float distanceSquared = ex * ex + ez * ez;
+
+			if (distanceSquared > radiusSquared)
 				continue;
 
 			// Interpolate the tool height along the segment.
-			const float toolHeight =
-				start.y + t * (end.y - start.y);
+			float toolHeight =
+				localStart.y + t * (localEnd.y - localStart.y);
+
+			if (isSpherical)
+			{
+				const float verticalOffset =
+					radius - std::sqrt(radiusSquared - distanceSquared);
+
+				toolHeight -= verticalOffset;
+				toolHeight += radius;
+			}
 
 			// Texture data is stored row by row: x varies fastest.
 			const size_t index =

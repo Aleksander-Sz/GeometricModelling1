@@ -8,7 +8,7 @@
 class Camera
 {
 public:
-	aa::vec3 cameraPos = aa::vec3(0.0f, 0.0f, 3.0f);
+	aa::vec3 cameraPos = aa::vec3(0.0f, 0.0f, 300.0f);
 	aa::vec3 cameraFront = aa::vec3(0.0f, 0.0f, -1.0f);
 	aa::vec3 cameraUp = aa::vec3(0.0f, 1.0f, 0.0f);
 	
@@ -17,7 +17,7 @@ public:
 	float yaw = -90.0f;
 	float pitch = 0.0f;
 	float zoom = 45.0f;  // for fps camera
-	float radius = 5.0f; // for orbiting camera
+	float radius = 300.0f; // for orbiting camera
 
 	int windowWidth;
 	int windowHeight;

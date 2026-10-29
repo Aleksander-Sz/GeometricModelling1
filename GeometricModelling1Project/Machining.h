@@ -5,6 +5,7 @@
 #include <iostream>
 #include <chrono>
 #include <algorithm>
+#include <filesystem>
 
 enum CommandType
 {
@@ -26,10 +27,10 @@ public:
 class MachinedMaterial
 {
 public:
-	MachinedMaterial(float x, float z, unsigned int _resolutionX, unsigned int _resolutionZ);
+	MachinedMaterial(float x, float z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset);
 	void Draw(Shader& shader);
 	void ResetHeight(float height);
-	void ApplyToolpathSegment(const aa::vec3& start, const aa::vec3& end, float toolDiameter);
+	void ApplyToolpathSegment(const aa::vec3& start, const aa::vec3& end, float toolDiameter, bool isSpherical);
 private:
 	unsigned int VAO, VBO, EBO;
 	std::vector<float> vertices;
@@ -38,6 +39,7 @@ private:
 	unsigned int resolutionX, resolutionZ;
 	float sizeX, sizeZ;
 	std::vector<float> heights;
+	aa::vec3 offset;
 };
 
 class PathSimulator
@@ -47,16 +49,17 @@ public:
 	void LoadGCode(const char* filename);
 	void StartSimulation();
 	void Draw(Shader& shader);
-	MachinedMaterial Material = MachinedMaterial(5.0f, 4.0f, 500, 400);
+	MachinedMaterial Material = MachinedMaterial(200.0f, 200.0f, 1000, 1000, aa::vec3(-100.0f, 0.0f, -100.0f));
 	bool displayMaterial = false;
-	float materialHeight = 1.0f;
-	float toolDiameter = 0.05f;
+	float materialHeight = 60.0f;
+	float toolDiameter = 16.0f;
+	bool isToolSpherical = false;
+	float stepsPerSecond = 1.0f;
 private:
 	std::vector<GCommand> commands;
 	unsigned int VAO, VBO;
 	bool simulationInProgress = false;
 	unsigned int finishedSteps = 0;
-	unsigned int millisecondsPerStep = 1000;
 	std::chrono::steady_clock::time_point startTimestamp;
 };
 

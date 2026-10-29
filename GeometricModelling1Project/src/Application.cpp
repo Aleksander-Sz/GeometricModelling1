@@ -29,7 +29,7 @@ void processInput(GLFWwindow* window)
 	ImGuiIO& io = ImGui::GetIO();
 	if (io.WantCaptureKeyboard)
 		return;
-	float cameraSpeed(scene->shiftPressed ? 10.0f : 2.5f);
+	float cameraSpeed(scene->shiftPressed ? 100.0f : 25.0f);
 	const float cameraDisplacement = cameraSpeed * scene->deltaTime;
 	if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
 	{
@@ -810,7 +810,14 @@ int main()
 			}
 			ImGui::Checkbox("Display material", &machining.Simulator.displayMaterial);
 			ImGui::SliderFloat("Starting Material Height", &machining.Simulator.materialHeight, 0.1f, 2.0f);
-			ImGui::SliderFloat("Mill diameter", &machining.Simulator.toolDiameter, 0.05f, 0.5f);
+			ImGui::SliderFloat("Mill diameter", &machining.Simulator.toolDiameter, 1.0f, 20.0f);
+			ImGui::SliderFloat("Speed", &machining.Simulator.stepsPerSecond, 0.5f, 100.0f);
+			static float _height = 60.0f;
+			ImGui::SliderFloat("Block Height", &_height, 10.0f, 60.0f);
+			if (ImGui::Button("ResetBlock"))
+			{
+				machining.Simulator.Material.ResetHeight(_height);
+			}
 		}
 
 
