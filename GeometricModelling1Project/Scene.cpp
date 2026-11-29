@@ -547,11 +547,11 @@ aa::vec2 Scene::getTransformationCenterScreenSpacePosition()
 }
 void Scene::DrawScene(GLFWwindow* window)
 {
-    glDisable(GL_DEPTH_TEST); // temporary, might work, but I don't know
-    int w, h;
-    glfwGetFramebufferSize(window, &w, &h);
-    glViewport(0, 0, w, h);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    //glDisable(GL_DEPTH_TEST); // temporary, might work, but I don't know
+    //int w, h;
+    //glfwGetFramebufferSize(window, &w, &h);
+    //glViewport(0, 0, w, h);
+    //glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
     shader.use();
     shader.setMat4("view", camera.view());

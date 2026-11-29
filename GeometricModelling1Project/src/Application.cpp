@@ -808,6 +808,10 @@ int main()
 			{
 				machining.Simulator.StartSimulation();
 			}
+			if (ImGui::Button("Finish Simulation Instantly"))
+			{
+				machining.Simulator.FinishSimulation();
+			}
 			ImGui::Checkbox("Display material", &machining.Simulator.displayMaterial);
 			ImGui::SliderFloat("Starting Material Height", &machining.Simulator.materialHeight, 0.1f, 2.0f);
 			ImGui::SliderFloat("Mill diameter", &machining.Simulator.toolDiameter, 1.0f, 20.0f);
@@ -818,6 +822,9 @@ int main()
 			{
 				machining.Simulator.Material.ResetHeight(_height);
 			}
+
+			// Machining Errors
+			ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), machining.Simulator.getError().c_str());
 		}
 
 

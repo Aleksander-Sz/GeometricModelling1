@@ -12,6 +12,7 @@ in vec2 uvBase[];
 
 out vec2 uvGlobal;
 out vec2 uvLocal;
+out vec3 normal;
 
 vec3 Bezier(
     float t,
@@ -41,6 +42,7 @@ void main()
     uvBase[9] * (1-u)*v +
     uvBase[10] * u*v;
     uvLocal = gl_TessCoord.xy;
+    normal = vec3(0.0, 1.0, 0.0);
 
     // Convert rows from de Boor -> Bernstein
 

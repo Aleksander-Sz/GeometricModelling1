@@ -18,8 +18,8 @@ aa::mat4 Camera::view()
 	{
 		if (radius < 1.0f)
 			radius = 1.0f;
-		if (radius > 30.0f)
-			radius = 30.0f;
+		if (radius > 300.0f)
+			radius = 300.0f;
 		cameraPos = orbitingCameraTarget - cameraFront * radius;
 		aa::vec3 eyePosition = cameraPos + cameraRight * eyeOffset;
 		view = aa::lookAt(eyePosition, eyePosition + cameraFront, cameraUp);

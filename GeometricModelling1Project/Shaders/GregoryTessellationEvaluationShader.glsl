@@ -10,6 +10,7 @@ uniform mat4 projection;
 in vec3 tcsPos[];
 
 out vec2 uv;
+out vec3 normal;
 
 vec3 Bezier(
     float t,
@@ -35,6 +36,7 @@ void main()
     float w = gl_TessCoord.z;
 
     uv = vec2(u, v);
+    normal = vec3(0.0, 1.0, 0.0);
 
     float eps = 0.00001f;
     vec3 BezierPoints[16];

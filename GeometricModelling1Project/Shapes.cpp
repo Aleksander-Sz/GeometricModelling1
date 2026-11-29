@@ -3308,7 +3308,7 @@ void Grid::Draw(Camera &camera, char eye)
 	aa::mat4 projection;
 	projection = camera.projection();
 	gridShader.setMat4("projection", projection);
-	gridShader.setMat4("model", aa::scale(aa::mat4(1.0f),aa::vec3(40.0f)));
+	gridShader.setMat4("model", aa::scale(aa::mat4(1.0f),aa::vec3(5000.0f)));
 	glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
 	glBindVertexArray(0);
 }

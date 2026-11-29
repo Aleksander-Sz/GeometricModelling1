@@ -59,6 +59,15 @@ void PathSimulator::StartSimulation()
 	simulationInProgress = true;
 	finishedSteps = 0;
 	startTimestamp = std::chrono::high_resolution_clock::now();
+	finishNow = false;
+}
+
+void PathSimulator::FinishSimulation()
+{
+	if (simulationInProgress)
+		finishedSteps = 0;
+	simulationInProgress = true;
+	finishNow = true;
 }
 
 void PathSimulator::Draw(Shader& shader)
@@ -74,6 +83,13 @@ void PathSimulator::Draw(Shader& shader)
 
 		size_t simulationStep = (size_t)((float)elapsedMilliseconds * stepsPerSecond) / 1000;
 		float stepProgress = (float)((int)((float)elapsedMilliseconds * stepsPerSecond) % 1000) / 1000;
+
+		// Instant finish
+		if (finishNow)
+		{
+			simulationStep = commands.size() - 2;
+		}
+
 		if (simulationStep >= commands.size()-1)
 		{
 			simulationInProgress = false;
@@ -101,6 +117,12 @@ void PathSimulator::Draw(Shader& shader)
 				aa::vec3 end = commands[finishedSteps + 1].xyz();
 				Material.ApplyToolpathSegment(start, end, toolDiameter, isToolSpherical);
 				finishedSteps++;
+			}
+
+			if (finishNow)
+			{
+				simulationInProgress = false;
+				finishNow = false;
 			}
 		}
 	}
@@ -315,13 +337,14 @@ void MachinedMaterial::Draw(Shader& shader)
 	glBindTexture(GL_TEXTURE_2D, heightTexture);
 	shader.setInt("heightMap", 0);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glDisable(GL_CULL_FACE);
 	glEnable(GL_DEPTH_TEST);
 	glBindVertexArray(VAO);
 	glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
 	glBindVertexArray(0);
 	glBindTexture(GL_TEXTURE_2D, 0);
 	shader.setInt("useHeight", 0);
-	glDisable(GL_DEPTH_TEST);
+	//glDisable(GL_DEPTH_TEST);
 }
 
 void MachinedMaterial::ResetHeight(float height)
@@ -380,8 +403,8 @@ void MachinedMaterial::ApplyToolpathSegment(
 	const float lengthSquared = dx * dx + dz * dz;
 
 	// Ignore purely vertical movements.
-	if (lengthSquared < 1e-12f)
-		return;
+	//if (lengthSquared < 1e-12f)
+	//	return;
 
 	// Limit iteration to the segment's bounding box,
 	// expanded by the tool radius.
@@ -434,18 +457,34 @@ void MachinedMaterial::ApplyToolpathSegment(
 
 			if (isSpherical)
 			{
-				const float verticalOffset =
-					radius - std::sqrt(radiusSquared - distanceSquared);
-
-				toolHeight -= verticalOffset;
-				toolHeight += radius;
+				toolHeight += radius - std::sqrt(radiusSquared - distanceSquared);
 			}
 
 			// Texture data is stored row by row: x varies fastest.
 			const size_t index =
 				static_cast<size_t>(j) * width + i;
 
-			heights[index] = std::min(heights[index], toolHeight);
+			// While reducing the height, I will also check whether I am cutting material in a prohibited fashion
+			bool descending = localEnd.y < localStart.y;
+			float cuttingDepth = heights[index] - toolHeight;
+			if (cuttingDepth > 0.0f)
+			{
+				// We are cutting
+				heights[index] = toolHeight;
+				if (!isSpherical && descending)
+				{
+					CallError("Illegal descending with a flat bit!");
+				}
+				if (cuttingDepth > toolDiameter) // Cutting too deep
+				{
+					CallError("Cutting too deep!");
+				}
+			}
+			else
+			{
+				// We are not cutting
+			}
+			//heights[index] = std::min(heights[index], toolHeight);
 		}
 	}
 
@@ -464,4 +503,26 @@ void MachinedMaterial::ApplyToolpathSegment(
 	);
 
 	glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+void MachinedMaterial::CallError(std::string _errorMessage)
+{
+	errorMessage = _errorMessage;
+	errorTimestamp = std::chrono::high_resolution_clock::now();
+}
+
+std::string MachinedMaterial::getError()
+{
+	std::chrono::steady_clock::time_point currentTimestamp = std::chrono::high_resolution_clock::now();
+	std::chrono::duration<double> elapsedTime = currentTimestamp - errorTimestamp;
+	if(elapsedTime.count() < 10.0f)
+	{
+		return errorMessage;
+	}
+	return std::string();
+}
+
+std::string PathSimulator::getError()
+{
+	return Material.getError();
 }

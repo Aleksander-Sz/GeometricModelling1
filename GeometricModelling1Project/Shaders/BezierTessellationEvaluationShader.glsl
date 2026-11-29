@@ -11,6 +11,7 @@ uniform vec2 tRange;
 in vec3 tcsPos[];
 
 out vec2 uv;
+out vec3 normal;
 
 vec3 Bezier(float t, vec3 p0, vec3 p1, vec3 p2, vec3 p3)
 {
@@ -27,6 +28,7 @@ vec3 Bezier(float t, vec3 p0, vec3 p1, vec3 p2, vec3 p3)
 void main()
 {
 	float t = gl_TessCoord.x;
+	normal = vec3(0.0, 1.0, 0.0);
 
 	vec3 p0 = tcsPos[0].xyz;
 	vec3 p1 = tcsPos[1].xyz;

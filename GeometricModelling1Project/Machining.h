@@ -31,6 +31,8 @@ public:
 	void Draw(Shader& shader);
 	void ResetHeight(float height);
 	void ApplyToolpathSegment(const aa::vec3& start, const aa::vec3& end, float toolDiameter, bool isSpherical);
+	void CallError(std::string _errorMessage);
+	std::string getError();
 private:
 	unsigned int VAO, VBO, EBO;
 	std::vector<float> vertices;
@@ -40,6 +42,8 @@ private:
 	float sizeX, sizeZ;
 	std::vector<float> heights;
 	aa::vec3 offset;
+	std::string errorMessage = "";
+	std::chrono::steady_clock::time_point errorTimestamp;
 };
 
 class PathSimulator
@@ -48,8 +52,10 @@ public:
 	PathSimulator();
 	void LoadGCode(const char* filename);
 	void StartSimulation();
+	void FinishSimulation();
 	void Draw(Shader& shader);
-	MachinedMaterial Material = MachinedMaterial(200.0f, 200.0f, 1000, 1000, aa::vec3(-100.0f, 0.0f, -100.0f));
+	std::string getError();
+	MachinedMaterial Material = MachinedMaterial(180.0f, 180.0f, 1000, 1000, aa::vec3(-90.0f, 0.0f, -90.0f));
 	bool displayMaterial = false;
 	float materialHeight = 60.0f;
 	float toolDiameter = 16.0f;
@@ -61,6 +67,7 @@ private:
 	bool simulationInProgress = false;
 	unsigned int finishedSteps = 0;
 	std::chrono::steady_clock::time_point startTimestamp;
+	bool finishNow = false;
 };
 
 class Machining

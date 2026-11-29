@@ -12,6 +12,7 @@ in vec2 uvBase[];
 
 out vec2 uvGlobal;
 out vec2 uvLocal;
+out vec3 normal;
 
 vec3 Bezier(float t, vec3 p0, vec3 p1, vec3 p2, vec3 p3)
 {
@@ -36,6 +37,7 @@ void main()
     uvBase[12] * (1-u)*v +
     uvBase[15] * u*v;
     uvLocal = gl_TessCoord.xy;
+    normal = vec3(0.0, 1.0, 0.0);
 
     vec3 curve0 = Bezier(u,
         tcsPos[0],
