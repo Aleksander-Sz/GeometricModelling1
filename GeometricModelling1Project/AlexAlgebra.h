@@ -387,6 +387,8 @@ namespace aa {
 	vec4 Mat3ToQuat(const aa::mat4& m);
 	mat4 QuatToMat4(const aa::vec4& q);
 	vec4 Multiply(const aa::vec4& a, const aa::vec4& b);
+
+	aa::mat4 ortho(float left, float right, float bottom, float top, float near, float far);
 };
 
 

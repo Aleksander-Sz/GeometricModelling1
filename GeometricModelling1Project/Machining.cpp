@@ -131,6 +131,11 @@ void PathSimulator::Draw(Shader& shader)
 	
 }
 
+void PathSimulator::NewMaterial(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset)
+{
+	Material = MachinedMaterial(_x, _z, _resolutionX, _resolutionZ, _offset);
+}
+
 GCommand::GCommand(CommandType _command, float _x, float _y, float _z)
 {
 	command = _command;
@@ -370,6 +375,30 @@ void MachinedMaterial::ResetHeight(float height)
 	glBindTexture(GL_TEXTURE_2D, 0);
 }
 
+void MachinedMaterial::SetHeightMap(const std::vector<float>& newHeights)
+{
+	if (newHeights.size() != heights.size())
+	{
+		CallError("Height map size mismatch!");
+		return;
+	}
+	heights = newHeights;
+	const unsigned int width = resolutionX + 1;
+	const unsigned int heightCount = resolutionZ + 1;
+	glBindTexture(GL_TEXTURE_2D, heightTexture);
+	glTexSubImage2D(
+		GL_TEXTURE_2D,
+		0,
+		0, 0,
+		width,
+		heightCount,
+		GL_RED,
+		GL_FLOAT,
+		heights.data()
+	);
+	glBindTexture(GL_TEXTURE_2D, 0);
+}
+
 void MachinedMaterial::ApplyToolpathSegment(
 	const aa::vec3& start,
 	const aa::vec3& end,
@@ -525,4 +554,57 @@ std::string MachinedMaterial::getError()
 std::string PathSimulator::getError()
 {
 	return Material.getError();
+}
+
+PathCreator::PathCreator()
+{
+	;
+}
+
+void PathCreator::RoughMachining(std::vector<int> shapes)
+{
+	// Let's start by creating a height map of the model;
+	//std::vector<float> heights = std::vector<float>(static_cast<size_t>(resolutionX + 1) * (resolutionZ + 1), 0.0f);
+	heights = std::vector<float>(static_cast<size_t>(resolutionX + 1) * (resolutionZ + 1), 0.0f);
+	points.clear();
+	aa::vec3 position = aa::vec3(0.0f, 0.0f, 0.0f);
+	for (size_t i = 0; i < shapes.size(); i++)
+	{
+		ISurface* surface = dynamic_cast<ISurface*>(ShapeTable::GetShapeByID(shapes[i]));
+		if (surface == nullptr)
+			continue;
+		for (size_t j = 0; j < 2500; j++)
+		{
+			float u = static_cast<float>(j % 50) / 49.0f;
+			float v = static_cast<float>(j / 50) / 49.0f;
+			position = surface->Evaluate(u, v);
+			// Surface points are in world coordinates; the height map grid is local
+			// to the material, whose origin is given by offset.
+			aa::vec3 localPosition = position - offset;
+
+			float gridX = (localPosition.x / sizeX) * static_cast<float>(resolutionX);
+			float gridZ = (localPosition.z / sizeZ) * static_cast<float>(resolutionZ);
+			int rawI = static_cast<int>(std::round(gridX));
+			int rawJ = static_cast<int>(std::round(gridZ));
+			unsigned int ii = static_cast<unsigned int>(std::clamp(rawI, 0, static_cast<int>(resolutionX)));
+			unsigned int jj = static_cast<unsigned int>(std::clamp(rawJ, 0, static_cast<int>(resolutionZ)));
+			const unsigned int width = resolutionX + 1;
+			size_t index = static_cast<size_t>(jj) * width + ii;
+
+			heights[index] = std::max(heights[index], position.y);
+			static int counter = 0;
+			if (counter % 13 == 0)
+				points.push_back(ShapeTable::AddShape(new Point(position)));
+			counter++;
+		}
+	}
+}
+
+void PathCreator::NewMaterial(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset)
+{
+	sizeX = _x;
+	sizeZ = _z;
+	resolutionX = _resolutionX;
+	resolutionZ = _resolutionZ;
+	offset = _offset;
 }

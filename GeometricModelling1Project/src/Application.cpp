@@ -574,8 +574,7 @@ int main()
 	ImGui_ImplGlfw_InitForOpenGL(window, true);
 	ImGui_ImplOpenGL3_Init("#version 330");
 
-	Shader ourShader("Shaders/VertexShader.glsl","Shaders/FragmentShader.glsl");
-	Scene sceneObject = Scene(windowWidth, windowHeight, ourShader);
+	Scene sceneObject = Scene(windowWidth, windowHeight);
 	scene = &sceneObject;
 	
 	// For checking max tessellation level:
@@ -825,6 +824,15 @@ int main()
 
 			// Machining Errors
 			ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), machining.Simulator.getError().c_str());
+
+			ImGui::Separator();
+			// Path Creator
+			if (ImGui::Button("Create Rough Paths"))
+			{
+				machining.Creator.heights = scene->RenderHeightMap(machining.Simulator.Material.sizeX, machining.Simulator.Material.sizeZ, machining.Simulator.Material.resolutionX, machining.Simulator.Material.resolutionZ, machining.Simulator.Material.offset);
+				//machining.Creator.RoughMachining(scene->shapes);
+				machining.Simulator.Material.SetHeightMap(machining.Creator.heights);
+			}
 		}
 
 

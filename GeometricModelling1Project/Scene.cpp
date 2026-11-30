@@ -1,9 +1,8 @@
 #include "Scene.h"
 
-Scene::Scene(int windowWidth, int windowHeight, Shader _shader)
+Scene::Scene(int windowWidth, int windowHeight)
 {
 	camera = Camera(windowWidth, windowHeight);
-    shader = _shader;
 	shapes.push_back(ShapeTable::GetShapeID(&cursor));
 	cursor.setShader(shader);
 	centerOfGravityIndicator.setShader(shader);
@@ -1185,4 +1184,317 @@ void Scene::LoadFile(const char* filename)
 void Scene::SaveFile(const char* filename)
 {
     Parser::SaveScene(filename, shapes);
+}
+
+std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset)
+{
+    if (_resolutionX == 0 || _resolutionZ == 0)
+        throw std::invalid_argument("Height map resolution cannot be zero.");
+
+    _resolutionX++;
+    _resolutionZ++;
+
+    // 1. Define the sampling area
+
+    float minX = _x + _offset.x;
+    float maxX = _x + _offset.x;
+
+    float minZ = _z + _offset.z;
+    float maxZ = _z + _offset.z;
+
+    float minY = 0.0f;
+    float maxY = 100.0f;
+
+    float width = maxX - minX;
+    float depth = maxZ - minZ;
+
+    float dx = width / static_cast<float>(_resolutionX);
+    float dz = depth / static_cast<float>(_resolutionZ);
+
+    float centerX = (minX + maxX) * 0.5f;
+    float centerZ = (minZ + maxZ) * 0.5f;
+
+    // Camera is positioned above the highest possible geometry.
+    float margin = 10.0f;
+    float cameraY = maxY + margin;
+
+    float nearPlane = 0.1f;
+    float farPlane = cameraY - minY + margin;
+
+    // 2. Construct a top-down view matrix
+
+    // Camera looks along negative Y.
+    // Screen right corresponds to positive X.
+    // Screen up corresponds to negative Z.
+
+    aa::mat4 view = aa::mat4(1.0f);
+
+    view[0][0] = 1.0f;
+    view[1][0] = 0.0f;
+    view[2][0] = 0.0f;
+    view[3][0] = -centerX;
+
+    view[0][1] = 0.0f;
+    view[1][1] = 0.0f;
+    view[2][1] = -1.0f;
+    view[3][1] = centerZ;
+
+    view[0][2] = 0.0f;
+    view[1][2] = 1.0f;
+    view[2][2] = 0.0f;
+    view[3][2] = -cameraY;
+
+    view[0][3] = 0.0f;
+    view[1][3] = 0.0f;
+    view[2][3] = 0.0f;
+    view[3][3] = 1.0f;
+
+    // Extend the orthographic bounds by half a pixel.
+    // This places sample centers at the centers of the grid cells.
+    aa::mat4 projection = aa::ortho(
+        -width * 0.5f - dx * 0.5f,
+        width * 0.5f + dx * 0.5f,
+        -depth * 0.5f - dz * 0.5f,
+        depth * 0.5f + dz * 0.5f,
+        nearPlane,
+        farPlane
+    );
+
+    // 3. Create framebuffer
+
+    GLuint framebuffer;
+    GLuint depthBuffer;
+
+    glGenFramebuffers(1, &framebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+
+    glGenRenderbuffers(1, &depthBuffer);
+    glBindRenderbuffer(GL_RENDERBUFFER, depthBuffer);
+
+    glRenderbufferStorage(
+        GL_RENDERBUFFER,
+        GL_DEPTH_COMPONENT32F,
+        _resolutionX,
+        _resolutionZ
+    );
+
+    glFramebufferRenderbuffer(
+        GL_FRAMEBUFFER,
+        GL_DEPTH_ATTACHMENT,
+        GL_RENDERBUFFER,
+        depthBuffer
+    );
+
+    // We only need the depth attachment.
+    glDrawBuffer(GL_NONE);
+    glReadBuffer(GL_NONE);
+
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+    {
+        glDeleteRenderbuffers(1, &depthBuffer);
+        glDeleteFramebuffers(1, &framebuffer);
+
+        throw std::runtime_error("Height map framebuffer is incomplete.");
+    }
+
+    // 4. Save OpenGL state
+
+    GLint previousFramebuffer;
+    GLint previousProgram;
+    GLint previousViewport[4];
+    GLint previousDepthFunction;
+
+    GLboolean previousDepthMask;
+    GLboolean previousDepthTest = glIsEnabled(GL_DEPTH_TEST);
+    GLboolean previousCullFace = glIsEnabled(GL_CULL_FACE);
+    GLboolean previousBlend = glIsEnabled(GL_BLEND);
+
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
+    glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram);
+    glGetIntegerv(GL_VIEWPORT, previousViewport);
+    glGetIntegerv(GL_DEPTH_FUNC, &previousDepthFunction);
+    glGetBooleanv(GL_DEPTH_WRITEMASK, &previousDepthMask);
+
+    // 5. Prepare rendering
+
+    glViewport(0, 0, _resolutionX, _resolutionZ);
+
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+    glDepthMask(GL_TRUE);
+
+    // Render both sides of surfaces.
+    glDisable(GL_CULL_FACE);
+
+    glDisable(GL_BLEND);
+
+    glClearDepth(1.0);
+    glClear(GL_DEPTH_BUFFER_BIT);
+
+    // 6. Set up shaders
+
+    sceneMatrix = aa::scale(sceneScale);
+
+    heightMapMainShader.use();
+    heightMapMainShader.setMat4("view", view);
+    heightMapMainShader.setMat4("projection", projection);
+    heightMapMainShader.setMat4("scene", sceneMatrix);
+    heightMapMainShader.setInt("useHeight", 0);
+    heightMapMainShader.setInt("clip", 0);
+
+    heightMapTessellationShader.use();
+    heightMapTessellationShader.setMat4("view", view);
+    heightMapTessellationShader.setMat4("projection", projection);
+    heightMapTessellationShader.setMat4("scene", sceneMatrix);
+    heightMapTessellationShader.setVec2(
+        "viewportSize",
+        aa::vec2(
+            static_cast<float>(_resolutionX),
+            static_cast<float>(_resolutionZ)
+        )
+    );
+    heightMapTessellationShader.setInt("clip", 0);
+    heightMapTessellationShader.setInt("clipTex", 0);
+
+    heightMapSurfaceC0TessellationShader.use();
+    heightMapSurfaceC0TessellationShader.setMat4("view", view);
+    heightMapSurfaceC0TessellationShader.setMat4("projection", projection);
+    heightMapSurfaceC0TessellationShader.setMat4("scene", sceneMatrix);
+    heightMapSurfaceC0TessellationShader.setVec2(
+        "viewportSize",
+        aa::vec2(
+            static_cast<float>(_resolutionX),
+            static_cast<float>(_resolutionZ)
+        )
+    );
+    heightMapSurfaceC0TessellationShader.setInt("clip", 0);
+    heightMapSurfaceC0TessellationShader.setInt("clipTex", 0);
+
+    heightMapSurfaceC2TessellationShader.use();
+    heightMapSurfaceC2TessellationShader.setMat4("view", view);
+    heightMapSurfaceC2TessellationShader.setMat4("projection", projection);
+    heightMapSurfaceC2TessellationShader.setMat4("scene", sceneMatrix);
+    heightMapSurfaceC2TessellationShader.setVec2(
+        "viewportSize",
+        aa::vec2(
+            static_cast<float>(_resolutionX),
+            static_cast<float>(_resolutionZ)
+        )
+    );
+    heightMapSurfaceC2TessellationShader.setInt("clip", 0);
+    heightMapSurfaceC2TessellationShader.setInt("clipTex", 0);
+
+    heightMapGregoryShader.use();
+    heightMapGregoryShader.setMat4("view", view);
+    heightMapGregoryShader.setMat4("projection", projection);
+    heightMapGregoryShader.setMat4("scene", sceneMatrix);
+    heightMapGregoryShader.setVec2(
+        "viewportSize",
+        aa::vec2(
+            static_cast<float>(_resolutionX),
+            static_cast<float>(_resolutionZ)
+        )
+    );
+    heightMapGregoryShader.setInt("clip", 0);
+    heightMapGregoryShader.setInt("clipTex", 0);
+
+    // 7. Draw geometry
+
+    for (int i = 1; i < shapes.size(); i++)
+    {
+        heightMapMainShader.use();
+        heightMapMainShader.setInt("clip", 0);
+
+        heightMapTessellationShader.use();
+        heightMapTessellationShader.setInt("clip", 0);
+
+        Shape* shape = ShapeTable::GetShapeByID(shapes[i]);
+		shape->setShader(heightMapMainShader);
+        shape->Draw();
+		shape->setShader(shader);
+    }
+
+    // 8. Read depth buffer
+
+    std::vector<float> depthValues(
+        _resolutionX * _resolutionZ
+    );
+
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+
+    glReadPixels(
+        0,
+        0,
+        _resolutionX,
+        _resolutionZ,
+        GL_DEPTH_COMPONENT,
+        GL_FLOAT,
+        depthValues.data()
+    );
+
+    // 9. Convert depth values into world-space heights
+
+    std::vector<float> heightMap(
+        _resolutionX * _resolutionZ,
+        std::numeric_limits<float>::quiet_NaN()
+    );
+
+    for (unsigned int z = 0; z < _resolutionZ; z++)
+    {
+        for (unsigned int x = 0; x < _resolutionX; x++)
+        {
+            unsigned int index = z * _resolutionX + x;
+
+            float depthValue = depthValues[index];
+
+            // No geometry was rendered at this pixel.
+            if (depthValue >= 1.0f)
+                //heightMap[index] = 0.0f;
+                continue;
+
+            // Orthographic depth conversion.
+            float distanceFromCamera =
+                nearPlane + depthValue * (farPlane - nearPlane);
+
+            float worldY = cameraY - distanceFromCamera;
+
+            heightMap[index] = worldY;
+        }
+    }
+
+    // 10. Restore OpenGL state
+
+    glBindFramebuffer(GL_FRAMEBUFFER, previousFramebuffer);
+
+    glViewport(
+        previousViewport[0],
+        previousViewport[1],
+        previousViewport[2],
+        previousViewport[3]
+    );
+
+    glUseProgram(previousProgram);
+
+    glDepthFunc(previousDepthFunction);
+    glDepthMask(previousDepthMask);
+
+    if (previousDepthTest)
+        glEnable(GL_DEPTH_TEST);
+    else
+        glDisable(GL_DEPTH_TEST);
+
+    if (previousCullFace)
+        glEnable(GL_CULL_FACE);
+    else
+        glDisable(GL_CULL_FACE);
+
+    if (previousBlend)
+        glEnable(GL_BLEND);
+    else
+        glDisable(GL_BLEND);
+
+    //glDeleteRenderbuffers(1, &depthBuffer);
+    //glDeleteFramebuffers(1, &framebuffer);
+
+	return heightMap;
 }

@@ -13,7 +13,7 @@
 class Scene
 {
 public:
-	Scene(int windowWidth, int windowHeight, Shader shader);
+	Scene(int windowWidth, int windowHeight);
 	float deltaTime = 0.0f;
 	float lastFrame = 0.0f;
 	float lastX = 400, lastY = 300;
@@ -76,11 +76,16 @@ public:
 	aa::vec3 currentTranslationOrigin = aa::vec3(0.0f);
 	aa::vec2 getTransformationCenterScreenSpacePosition();
 	Axis movementAxis = Axis(X);
-	Shader shader;
+	Shader shader = Shader("Shaders/VertexShader.glsl", "Shaders/FragmentShader.glsl");
 	Shader tessellationShader = Shader("Shaders/BezierVertexShader.glsl", "Shaders/BezierTessellationControlShader.glsl", "Shaders/BezierTessellationEvaluationShader.glsl", "Shaders/FragmentShader.glsl");
 	Shader surfaceC0TessellationShader = Shader("Shaders/SurfaceVertexShader.glsl", "Shaders/SurfaceTessellationControlShader.glsl", "Shaders/SurfaceTessellationEvaluationShader.glsl", "Shaders/SurfaceFragmentShader.glsl");
 	Shader surfaceC2TessellationShader = Shader("Shaders/SurfaceVertexShader.glsl", "Shaders/SurfaceTessellationControlShader.glsl", "Shaders/SurfaceC2TessellationEvaluationShader.glsl", "Shaders/SurfaceFragmentShader.glsl");
 	Shader gregoryShader = Shader("Shaders/BezierVertexShader.glsl", "Shaders/GregoryTessellationControlShader.glsl", "Shaders/GregoryTessellationEvaluationShader.glsl", "Shaders/FragmentShader.glsl");
+	Shader heightMapMainShader = Shader("Shaders/VertexShader.glsl", "Shaders/HeightMapFragmentShader.glsl");
+	Shader heightMapTessellationShader = Shader("Shaders/BezierVertexShader.glsl", "Shaders/BezierTessellationControlShader.glsl", "Shaders/BezierTessellationEvaluationShader.glsl", "Shaders/FragmentShader.glsl");
+	Shader heightMapSurfaceC0TessellationShader = Shader("Shaders/SurfaceVertexShader.glsl", "Shaders/SurfaceTessellationControlShader.glsl", "Shaders/SurfaceTessellationEvaluationShader.glsl", "Shaders/SurfaceFragmentShader.glsl");
+	Shader heightMapSurfaceC2TessellationShader = Shader("Shaders/SurfaceVertexShader.glsl", "Shaders/SurfaceTessellationControlShader.glsl", "Shaders/SurfaceC2TessellationEvaluationShader.glsl", "Shaders/SurfaceFragmentShader.glsl");
+	Shader heightMapGregoryShader = Shader("Shaders/BezierVertexShader.glsl", "Shaders/GregoryTessellationControlShader.glsl", "Shaders/GregoryTessellationEvaluationShader.glsl", "Shaders/FragmentShader.glsl");
 	void DrawScene(GLFWwindow* window);
 	Grid grid = Grid::getInstance();
 	bool stereoscopy = false;
@@ -104,6 +109,7 @@ public:
 	void SaveFile(const char* filename);
 	bool useCursorForIntersectionAdding = false;
 	Machining machiningTools;
+	std::vector<float> RenderHeightMap(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset);
 private:
 	aa::mat4 sceneMatrix = aa::mat4(1.0f);
 	aa::mat4 inverseSceneMatrix = aa::mat4(1.0f);

@@ -6,6 +6,7 @@
 #include <chrono>
 #include <algorithm>
 #include <filesystem>
+#include "Shapes.h"
 
 enum CommandType
 {
@@ -30,18 +31,19 @@ public:
 	MachinedMaterial(float x, float z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset);
 	void Draw(Shader& shader);
 	void ResetHeight(float height);
+	void SetHeightMap(const std::vector<float>& newHeights);
 	void ApplyToolpathSegment(const aa::vec3& start, const aa::vec3& end, float toolDiameter, bool isSpherical);
 	void CallError(std::string _errorMessage);
 	std::string getError();
+	unsigned int resolutionX, resolutionZ;
+	float sizeX, sizeZ;
+	aa::vec3 offset;
 private:
 	unsigned int VAO, VBO, EBO;
 	std::vector<float> vertices;
 	std::vector<unsigned int> indices;
 	unsigned int heightTexture;
-	unsigned int resolutionX, resolutionZ;
-	float sizeX, sizeZ;
 	std::vector<float> heights;
-	aa::vec3 offset;
 	std::string errorMessage = "";
 	std::chrono::steady_clock::time_point errorTimestamp;
 };
@@ -54,6 +56,7 @@ public:
 	void StartSimulation();
 	void FinishSimulation();
 	void Draw(Shader& shader);
+	void NewMaterial(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset);
 	std::string getError();
 	MachinedMaterial Material = MachinedMaterial(180.0f, 180.0f, 1000, 1000, aa::vec3(-90.0f, 0.0f, -90.0f));
 	bool displayMaterial = false;
@@ -70,8 +73,25 @@ private:
 	bool finishNow = false;
 };
 
+class PathCreator
+{
+public:
+	PathCreator();
+	void RoughMachining(std::vector<int> shapes);
+	void NewMaterial(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset);
+	std::vector<float> heights;
+	std::vector<int> points;
+private:
+	std::vector<GCommand> commands;
+	unsigned int resolutionX = 1000, resolutionZ = 1000;
+	// Match the default material geometry used by PathSimulator.
+	float sizeX = 180.0f, sizeZ = 180.0f;
+	aa::vec3 offset = aa::vec3(-90.0f, 0.0f, -90.0f);
+};
+
 class Machining
 {
 public:
 	PathSimulator Simulator;
+	PathCreator Creator;
 };

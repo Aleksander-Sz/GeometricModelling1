@@ -63,6 +63,7 @@
     <None Include="Shaders\GregoryTessellationControlShader.glsl" />
     <None Include="Shaders\GregoryTessellationEvaluationShader.glsl" />
     <None Include="Shaders\SurfaceVertexShader.glsl" />
+    <None Include="Shaders\HeightMapFragmentShader.glsl" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Shader.h">
