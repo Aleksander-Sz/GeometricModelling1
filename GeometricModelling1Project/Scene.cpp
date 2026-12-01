@@ -619,6 +619,7 @@ void Scene::DrawScene(GLFWwindow* window)
 
     glDepthMask(GL_FALSE);
     grid.Draw(camera, 'R');
+    glDepthMask(GL_TRUE);
     for (int i = 1; i < shapes.size(); i++)
     {
         shader.use();
@@ -1405,7 +1406,7 @@ std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _reso
         heightMapTessellationShader.setInt("clip", 0);
 
         Shape* shape = ShapeTable::GetShapeByID(shapes[i]);
-        if(dynamic_cast<Meshable*>(shape))
+        if(dynamic_cast<ISurface*>(shape))
         {
             shape->Draw();
         }

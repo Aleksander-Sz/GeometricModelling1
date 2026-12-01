@@ -111,6 +111,7 @@ class Torus : public Meshable, public ISurface
 {
 public:
 	Torus(float R, float r, unsigned int s1, unsigned int s2);
+	~Torus() override;
 	void Mesh() override;
 	// torus specific functions
 	void setSubdivision(unsigned int _s1, unsigned int _s2, bool force = false);
@@ -127,6 +128,8 @@ public:
 private:
 	float R, r;
 	int s1, s2;
+	unsigned int triangleEBO = 0;
+	std::vector<unsigned int> triangleIndices;
 };
 
 class Ellipsoid : public Meshable

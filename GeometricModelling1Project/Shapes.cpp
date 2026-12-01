@@ -207,13 +207,14 @@ void Meshable::Draw()
 			thisBS->tessellationShader.setInt("clipTex", 0);
 		}
 
-		thisBS->tessellationShader.setFloat("tessLevelU", (float)thisBS->subdivisionsU);
-		thisBS->tessellationShader.setFloat("tessLevelV", (float)thisBS->subdivisionsV);
+		bool isHeightMap = (shaderTable.currentRenderTarget == ShaderTable::HEIGHTMAP);
+		thisBS->tessellationShader.setFloat("tessLevelU", isHeightMap ? 64.0f : (float)thisBS->subdivisionsU);
+		thisBS->tessellationShader.setFloat("tessLevelV", isHeightMap ? 64.0f : (float)thisBS->subdivisionsV);
 		glPatchParameteri(GL_PATCH_VERTICES, 16);
-		glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+		glPolygonMode(GL_FRONT_AND_BACK, isHeightMap ? GL_FILL : GL_LINE);
 		glDrawElements(GL_PATCHES, indices.size(), GL_UNSIGNED_INT, 0);
 		glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-		if (thisBS->displayControlNet)
+		if (thisBS->displayControlNet && !isHeightMap)
 		{
 			shader.use();
 			shader.setVec3("color", CONTROL_LINE_COLOR);
@@ -395,7 +396,12 @@ Torus::Torus(float _R, float _r, unsigned int _s1, unsigned int _s2)
 	glGenVertexArrays(1, &VAO);
 	glGenBuffers(1, &VBO);
 	glGenBuffers(1, &EBO);
+	glGenBuffers(1, &triangleEBO);
 	Mesh();
+}
+Torus::~Torus()
+{
+	glDeleteBuffers(1, &triangleEBO);
 }
 void Torus::Mesh()
 {
@@ -446,6 +452,7 @@ void Torus::Mesh()
 	}
 	vertices.clear();
 	indices.clear();
+	triangleIndices.clear();
 	dirty = false;
 	for (int i = 0; i <= s1; i++)
 	{
@@ -477,16 +484,25 @@ void Torus::Mesh()
 			indices.push_back(v1);
 			indices.push_back(v0);
 			indices.push_back(v2);
+
+			unsigned int v3 = nextI * (s2 + 1) + nextJ;
+			triangleIndices.push_back(v0);
+			triangleIndices.push_back(v1);
+			triangleIndices.push_back(v2);
+
+			triangleIndices.push_back(v2);
+			triangleIndices.push_back(v1);
+			triangleIndices.push_back(v3);
 		}
 	}
 	WrapU = true;
 	WrapV = true;
 	//prepare for drawing
 	glBindVertexArray(VAO);
-
 	glBindBuffer(GL_ARRAY_BUFFER, VBO);
 	glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_STATIC_DRAW);
-
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, triangleEBO);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, triangleIndices.size() * sizeof(unsigned int), triangleIndices.data(), GL_STATIC_DRAW);
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), indices.data(), GL_STATIC_DRAW);
 
@@ -618,7 +634,27 @@ void Torus::Draw()
 		glBindTexture(GL_TEXTURE_2D, clippingTextureID);
 		shader.setInt("clipTex", 0);
 	}
-	glDrawElements(GL_LINES, indices.size(), GL_UNSIGNED_INT, 0);
+	if (shaderTable.currentRenderTarget == ShaderTable::HEIGHTMAP)
+	{
+		// Rebuild the torus with higher subdivisions for heightmap rendering
+		int s1Copy = s1;
+		int s2Copy = s2;
+		s1 = 250;
+		s2 = 250;
+		Mesh();
+		glBindVertexArray(VAO);
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, triangleEBO);
+		glDrawElements(GL_TRIANGLES, triangleIndices.size(), GL_UNSIGNED_INT, 0);
+		s1 = s1Copy;
+		s2 = s2Copy;
+		Mesh();
+	}
+	else
+	{
+		glBindVertexArray(VAO);
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
+		glDrawElements(GL_LINES, indices.size(), GL_UNSIGNED_INT, 0);
+	}
 	glBindVertexArray(0);
 }
 
