@@ -2,7 +2,7 @@
 #define SHAPES_H
 
 #include <vector>
-#include "Shader.h"
+#include "ShaderTable.h"
 #include "Camera.h"
 #include "ShapeTable.h"
 #include <imgui.h>
@@ -50,6 +50,7 @@ public:
 	bool dirty = true;
 	virtual void Serialize(nlohmann::json& j) = 0;
 protected:
+	ShaderTable& shaderTable = ShaderTable::getInstance();
 	unsigned int VAO = 0, VBO = 0;
 	aa::mat4 model = aa::mat4(1.0f);
 	aa::mat4 modelBackup = aa::mat4(1.0f);

@@ -45,6 +45,9 @@
     <ClCompile Include="Machining.cpp">
       <Filter>Pliki źródłowe</Filter>
     </ClCompile>
+    <ClCompile Include="ShaderTable.cpp">
+      <Filter>Pliki źródłowe</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <None Include="Shaders\VertexShader.glsl" />
@@ -64,6 +67,7 @@
     <None Include="Shaders\GregoryTessellationEvaluationShader.glsl" />
     <None Include="Shaders\SurfaceVertexShader.glsl" />
     <None Include="Shaders\HeightMapFragmentShader.glsl" />
+    <None Include="Shaders\HeightMapSurfaceFragmentShader.glsl" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Shader.h">
@@ -91,6 +95,9 @@
       <Filter>Pliki nagłówkowe</Filter>
     </ClInclude>
     <ClInclude Include="Machining.h">
+      <Filter>Pliki nagłówkowe</Filter>
+    </ClInclude>
+    <ClInclude Include="ShaderTable.h">
       <Filter>Pliki nagłówkowe</Filter>
     </ClInclude>
   </ItemGroup>

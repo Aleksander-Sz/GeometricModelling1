@@ -3,7 +3,6 @@
 layout (isolines, equal_spacing) in;
 
 uniform mat4 model;
-uniform mat4 scene;
 uniform mat4 view;
 uniform mat4 projection;
 uniform vec2 tRange;
@@ -12,6 +11,7 @@ in vec3 tcsPos[];
 
 out vec2 uv;
 out vec3 normal;
+out vec3 worldPosition;
 
 vec3 Bezier(float t, vec3 p0, vec3 p1, vec3 p2, vec3 p3)
 {
@@ -36,6 +36,7 @@ void main()
 	vec3 p3 = tcsPos[3].xyz;
 
 	vec3 position = Bezier(mix(tRange.x, tRange.y, t), p0, p1, p2, p3);
+	worldPosition = position;
 
-	gl_Position = projection * view * scene * model * vec4(position, 1.0f);
+	gl_Position = projection * view * model * vec4(position, 1.0f);
 }

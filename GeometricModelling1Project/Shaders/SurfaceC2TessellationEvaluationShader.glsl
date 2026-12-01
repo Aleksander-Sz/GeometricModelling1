@@ -3,7 +3,6 @@
 layout(quads, equal_spacing, ccw) in;
 
 uniform mat4 model;
-uniform mat4 scene;
 uniform mat4 view;
 uniform mat4 projection;
 
@@ -13,6 +12,7 @@ in vec2 uvBase[];
 out vec2 uvGlobal;
 out vec2 uvLocal;
 out vec3 normal;
+out vec3 worldPosition;
 
 vec3 Bezier(
     float t,
@@ -96,11 +96,11 @@ void main()
     vec3 q3 = Bezier(u, b30, b31, b32, b33);
 
     vec3 position = Bezier(v, q0, q1, q2, q3);
+    worldPosition = position;
 
     gl_Position =
         projection *
         view *
-        scene * 
         model * 
         vec4(position, 1.0);
 }

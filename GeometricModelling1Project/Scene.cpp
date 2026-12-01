@@ -4,8 +4,17 @@ Scene::Scene(int windowWidth, int windowHeight)
 {
 	camera = Camera(windowWidth, windowHeight);
 	shapes.push_back(ShapeTable::GetShapeID(&cursor));
-	cursor.setShader(shader);
-	centerOfGravityIndicator.setShader(shader);
+	cursor.setShader(shaderTable.GetShader());
+	centerOfGravityIndicator.setShader(shaderTable.GetShader());
+    
+	// Initialize shaders from ShaderTable
+
+	shaderTable.currentRenderTarget = ShaderTable::RenderTarget::MAIN;
+	shader = shaderTable.GetShader();
+	tessellationShader = shaderTable.GetTessellationShader();
+	surfaceC0TessellationShader = shaderTable.GetSurfaceC0TessellationShader();
+	surfaceC2TessellationShader = shaderTable.GetSurfaceC2TessellationShader();
+	gregoryShader = shaderTable.GetGregoryShader();
 }
 void Scene::LockXAxis()
 {
@@ -1196,10 +1205,10 @@ std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _reso
 
     // 1. Define the sampling area
 
-    float minX = _x + _offset.x;
+    float minX = _offset.x;
     float maxX = _x + _offset.x;
 
-    float minZ = _z + _offset.z;
+    float minZ = _offset.z;
     float maxZ = _z + _offset.z;
 
     float minY = 0.0f;
@@ -1227,27 +1236,11 @@ std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _reso
     // Screen right corresponds to positive X.
     // Screen up corresponds to negative Z.
 
-    aa::mat4 view = aa::mat4(1.0f);
+    aa::vec3 eye(centerX, cameraY, centerZ);
+    aa::vec3 target(centerX, 0.0f, centerZ);
+    aa::vec3 up(0.0f, 0.0f, -1.0f);
 
-    view[0][0] = 1.0f;
-    view[1][0] = 0.0f;
-    view[2][0] = 0.0f;
-    view[3][0] = -centerX;
-
-    view[0][1] = 0.0f;
-    view[1][1] = 0.0f;
-    view[2][1] = -1.0f;
-    view[3][1] = centerZ;
-
-    view[0][2] = 0.0f;
-    view[1][2] = 1.0f;
-    view[2][2] = 0.0f;
-    view[3][2] = -cameraY;
-
-    view[0][3] = 0.0f;
-    view[1][3] = 0.0f;
-    view[2][3] = 0.0f;
-    view[3][3] = 1.0f;
+    aa::mat4 view = aa::lookAt(eye, target, up);
 
     // Extend the orthographic bounds by half a pixel.
     // This places sample centers at the centers of the grid cells.
@@ -1261,6 +1254,9 @@ std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _reso
     );
 
     // 3. Create framebuffer
+
+    GLint previousFramebuffer;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
 
     GLuint framebuffer;
     GLuint depthBuffer;
@@ -1299,7 +1295,6 @@ std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _reso
 
     // 4. Save OpenGL state
 
-    GLint previousFramebuffer;
     GLint previousProgram;
     GLint previousViewport[4];
     GLint previousDepthFunction;
@@ -1309,7 +1304,6 @@ std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _reso
     GLboolean previousCullFace = glIsEnabled(GL_CULL_FACE);
     GLboolean previousBlend = glIsEnabled(GL_BLEND);
 
-    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
     glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram);
     glGetIntegerv(GL_VIEWPORT, previousViewport);
     glGetIntegerv(GL_DEPTH_FUNC, &previousDepthFunction);
@@ -1333,19 +1327,24 @@ std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _reso
 
     // 6. Set up shaders
 
-    sceneMatrix = aa::scale(sceneScale);
+
+    ShaderTable::RenderTarget previousRenderTarget = shaderTable.currentRenderTarget;
+    shaderTable.currentRenderTarget = ShaderTable::HEIGHTMAP;
+    Shader& heightMapMainShader = shaderTable.GetShader();
+    Shader& heightMapTessellationShader = shaderTable.GetTessellationShader();
+	Shader& heightMapSurfaceC0TessellationShader = shaderTable.GetSurfaceC0TessellationShader();
+    Shader& heightMapSurfaceC2TessellationShader = shaderTable.GetSurfaceC2TessellationShader();
+    Shader& heightMapGregoryShader = shaderTable.GetGregoryShader();
 
     heightMapMainShader.use();
     heightMapMainShader.setMat4("view", view);
     heightMapMainShader.setMat4("projection", projection);
-    heightMapMainShader.setMat4("scene", sceneMatrix);
     heightMapMainShader.setInt("useHeight", 0);
     heightMapMainShader.setInt("clip", 0);
 
     heightMapTessellationShader.use();
     heightMapTessellationShader.setMat4("view", view);
     heightMapTessellationShader.setMat4("projection", projection);
-    heightMapTessellationShader.setMat4("scene", sceneMatrix);
     heightMapTessellationShader.setVec2(
         "viewportSize",
         aa::vec2(
@@ -1359,7 +1358,6 @@ std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _reso
     heightMapSurfaceC0TessellationShader.use();
     heightMapSurfaceC0TessellationShader.setMat4("view", view);
     heightMapSurfaceC0TessellationShader.setMat4("projection", projection);
-    heightMapSurfaceC0TessellationShader.setMat4("scene", sceneMatrix);
     heightMapSurfaceC0TessellationShader.setVec2(
         "viewportSize",
         aa::vec2(
@@ -1373,7 +1371,6 @@ std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _reso
     heightMapSurfaceC2TessellationShader.use();
     heightMapSurfaceC2TessellationShader.setMat4("view", view);
     heightMapSurfaceC2TessellationShader.setMat4("projection", projection);
-    heightMapSurfaceC2TessellationShader.setMat4("scene", sceneMatrix);
     heightMapSurfaceC2TessellationShader.setVec2(
         "viewportSize",
         aa::vec2(
@@ -1387,7 +1384,6 @@ std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _reso
     heightMapGregoryShader.use();
     heightMapGregoryShader.setMat4("view", view);
     heightMapGregoryShader.setMat4("projection", projection);
-    heightMapGregoryShader.setMat4("scene", sceneMatrix);
     heightMapGregoryShader.setVec2(
         "viewportSize",
         aa::vec2(
@@ -1409,10 +1405,13 @@ std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _reso
         heightMapTessellationShader.setInt("clip", 0);
 
         Shape* shape = ShapeTable::GetShapeByID(shapes[i]);
-		shape->setShader(heightMapMainShader);
-        shape->Draw();
-		shape->setShader(shader);
+        if(dynamic_cast<Meshable*>(shape))
+        {
+            shape->Draw();
+        }
     }
+
+    shaderTable.currentRenderTarget = previousRenderTarget;
 
     // 8. Read depth buffer
 
@@ -1420,6 +1419,8 @@ std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _reso
         _resolutionX * _resolutionZ
     );
 
+    GLint previousPackAlignment;
+    glGetIntegerv(GL_PACK_ALIGNMENT, &previousPackAlignment);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
 
     glReadPixels(
@@ -1436,20 +1437,22 @@ std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _reso
 
     std::vector<float> heightMap(
         _resolutionX * _resolutionZ,
-        std::numeric_limits<float>::quiet_NaN()
+        0.0f
     );
 
     for (unsigned int z = 0; z < _resolutionZ; z++)
     {
+        unsigned int flippedZ = _resolutionZ - 1 - z;
         for (unsigned int x = 0; x < _resolutionX; x++)
         {
-            unsigned int index = z * _resolutionX + x;
+            unsigned int srcIndex = flippedZ * _resolutionX + x;
+            unsigned int dstIndex = z * _resolutionX + x;
 
-            float depthValue = depthValues[index];
+            float depthValue = depthValues[srcIndex];
 
             // No geometry was rendered at this pixel.
             if (depthValue >= 1.0f)
-                //heightMap[index] = 0.0f;
+                //heightMap[dstIndex] = 0.0f;
                 continue;
 
             // Orthographic depth conversion.
@@ -1458,7 +1461,7 @@ std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _reso
 
             float worldY = cameraY - distanceFromCamera;
 
-            heightMap[index] = worldY;
+            heightMap[dstIndex] = std::max(worldY, heightMap[dstIndex]);
         }
     }
 
@@ -1493,8 +1496,10 @@ std::vector<float> Scene::RenderHeightMap(float _x, float _z, unsigned int _reso
     else
         glDisable(GL_BLEND);
 
-    //glDeleteRenderbuffers(1, &depthBuffer);
-    //glDeleteFramebuffers(1, &framebuffer);
+    glPixelStorei(GL_PACK_ALIGNMENT, previousPackAlignment);
+
+    glDeleteRenderbuffers(1, &depthBuffer);
+    glDeleteFramebuffers(1, &framebuffer);
 
 	return heightMap;
 }

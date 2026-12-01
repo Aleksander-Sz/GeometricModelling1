@@ -151,6 +151,7 @@
     <ClCompile Include="Parser.cpp" />
     <ClCompile Include="Scene.cpp" />
     <ClCompile Include="Shader.cpp" />
+    <ClCompile Include="ShaderTable.cpp" />
     <ClCompile Include="Shapes.cpp" />
     <ClCompile Include="src\Application.cpp" />
     <ClCompile Include="ShapeTable.cpp" />
@@ -167,6 +168,7 @@
     <None Include="Shaders\GridFragmentShader.glsl" />
     <None Include="Shaders\GridVertexShader.glsl" />
     <None Include="Shaders\HeightMapFragmentShader.glsl" />
+    <None Include="Shaders\HeightMapSurfaceFragmentShader.glsl" />
     <None Include="Shaders\SurfaceC2TessellationEvaluationShader.glsl" />
     <None Include="Shaders\SurfaceFragmentShader.glsl" />
     <None Include="Shaders\SurfaceTessellationControlShader.glsl" />
@@ -181,6 +183,7 @@
     <ClInclude Include="Parser.h" />
     <ClInclude Include="Scene.h" />
     <ClInclude Include="Shader.h" />
+    <ClInclude Include="ShaderTable.h" />
     <ClInclude Include="Shapes.h" />
     <ClInclude Include="UserInterface.h" />
     <ClInclude Include="ShapeTable.h" />

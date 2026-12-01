@@ -6,7 +6,6 @@ in vec3 vertexPos[];
 out vec3 tcsPos[];
 
 uniform mat4 model;
-uniform mat4 scene;
 uniform mat4 view;
 uniform mat4 projection;
 uniform vec2 viewportSize;
@@ -30,10 +29,10 @@ void main()
 			0.0, 0.0, 0.0, 1.0
 		);
 		
-		vec4 point0 = viewportTransformationMatrix * projection * view * scene * model * vec4(vertexPos[0], 1.0);
-		vec4 point1 = viewportTransformationMatrix * projection * view * scene * model * vec4(vertexPos[1], 1.0);
-		vec4 point2 = viewportTransformationMatrix * projection * view * scene * model * vec4(vertexPos[2], 1.0);
-		vec4 point3 = viewportTransformationMatrix * projection * view * scene * model * vec4(vertexPos[3], 1.0);
+		vec4 point0 = viewportTransformationMatrix * projection * view * model * vec4(vertexPos[0], 1.0);
+		vec4 point1 = viewportTransformationMatrix * projection * view * model * vec4(vertexPos[1], 1.0);
+		vec4 point2 = viewportTransformationMatrix * projection * view * model * vec4(vertexPos[2], 1.0);
+		vec4 point3 = viewportTransformationMatrix * projection * view * model * vec4(vertexPos[3], 1.0);
 
 		float l1 = length(point1.xy - point0.xy);
 		float l2 = length(point2.xy - point1.xy);

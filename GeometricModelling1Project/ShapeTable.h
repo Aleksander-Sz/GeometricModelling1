@@ -11,7 +11,7 @@ class IDependentOnOtherShapes;
 class ShapeTable
 {
 public:
-	//ShapeTable& getInstance();
+	ShapeTable(const ShapeTable&) = delete;
 	static int AddShape(Shape* shape);
 	static int GetShapeID(Shape* shape);
 	static int GetShapeID(int someId); // This function gets the first stored ID, in case the shape has multiple IDs

@@ -8,7 +8,6 @@ uniform sampler2D heightMap;
 uniform mat4 model;
 uniform mat4 view;
 uniform mat4 projection;
-uniform mat4 scene;
 
 uniform int useHeight;
 uniform vec2 materialSize;
@@ -16,11 +15,13 @@ uniform vec2 materialSize;
 out vec4 screenPos;
 out vec2 uv;
 out vec3 normal;
+out vec3 worldPosition;
 
 void main()
 {
 	uv = uvValue;
 	vec3 pos = aPos;
+    worldPosition = pos;
     
     vec3 n = vec3(0.0, 1.0, 0.0);
 	if(useHeight==1)
@@ -74,10 +75,10 @@ void main()
         n = normalize(vec3(-dhdx, 1.0, -dhdz));
 	}
     mat3 normalMatrix = mat3(
-        transpose(inverse(scene * model))
+        transpose(inverse(model))
     );
 
     normal = normalize(normalMatrix * n);
 
-	screenPos = gl_Position = projection * view * scene * model * vec4(pos, 1.0);
+	screenPos = gl_Position = projection * view * model * vec4(pos, 1.0);
 }

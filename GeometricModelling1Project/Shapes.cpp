@@ -172,6 +172,7 @@ void Meshable::Draw()
 {
 	if (dirty)
 		Mesh();
+	shader = shaderTable.GetShader();
 	shader.use();
 	glBindVertexArray(VAO);
 	shader.setMat4("model", model);
@@ -183,6 +184,14 @@ void Meshable::Draw()
 	if (thisBS)
 	{
 		// This is a Bezier Surface
+		if(thisBS->isC2)
+		{
+			thisBS->tessellationShader = shaderTable.GetSurfaceC2TessellationShader();
+		}
+		else
+		{
+			thisBS->tessellationShader = shaderTable.GetSurfaceC0TessellationShader();
+		}
 		thisBS->tessellationShader.use();
 		glBindVertexArray(VAO);
 		thisBS->tessellationShader.setMat4("model", model);
@@ -216,6 +225,7 @@ void Meshable::Draw()
 	else if (thisBC2)
 	{
 		// This is a BezierCurveC2
+		thisBC->tessellationShader = shaderTable.GetTessellationShader();
 		thisBC->tessellationShader.use();
 		glBindVertexArray(VAO);
 		thisBC->tessellationShader.setMat4("model", model);
@@ -256,6 +266,7 @@ void Meshable::Draw()
 	else if (thisBC)
 	{
 		// This is a BezierCurve
+		thisBC->tessellationShader = shaderTable.GetTessellationShader();
 		if (thisBC->displayControlPolyline)
 		{
 			glLineWidth(0.5f);
@@ -313,6 +324,7 @@ void Point::Draw()
 {
 	if (markedForDeletion)
 		return;
+	shader = shaderTable.GetShader();
 	shader.use();
 	glBindVertexArray(VAO);
 	shader.setMat4("model", model);
@@ -592,6 +604,7 @@ void Torus::Draw()
 		Mesh();
 	if (markedForDeletion)
 		return;
+	shader = shaderTable.GetShader();
 	shader.use();
 	glBindVertexArray(VAO);
 	shader.setMat4("model", model);
@@ -2231,6 +2244,7 @@ void GregoryPatch::Draw()
 		return;
 	if (dirty)
 		Mesh();
+	GregoryShader = shaderTable.GetGregoryShader();
 	GregoryShader.use();
 	glBindVertexArray(VAO);
 	GregoryShader.setMat4("model", aa::mat4(1.0f));
@@ -2243,6 +2257,7 @@ void GregoryPatch::Draw()
 	// Now the continuity vectors
 	if (dispVectors)
 	{
+		shader = shaderTable.GetShader();
 		shader.use();
 		shader.setMat4("model", aa::mat4(1.0f));
 		shader.setVec3("color", aa::vec3(0.188f, 0.835f, 0.784f));
@@ -2704,6 +2719,7 @@ void Intersection::Draw()
 		return;
 	if (dirty)
 		Mesh();
+	shader = shaderTable.GetShader();
 	if (displayPoints)
 	{
 		shader.use();

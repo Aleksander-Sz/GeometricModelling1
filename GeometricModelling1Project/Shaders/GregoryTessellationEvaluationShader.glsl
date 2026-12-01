@@ -3,7 +3,6 @@
 layout (quads, equal_spacing, ccw) in;
 
 uniform mat4 model;
-uniform mat4 scene;
 uniform mat4 view;
 uniform mat4 projection;
 
@@ -11,6 +10,7 @@ in vec3 tcsPos[];
 
 out vec2 uv;
 out vec3 normal;
+out vec3 worldPosition;
 
 vec3 Bezier(
     float t,
@@ -95,11 +95,11 @@ void main()
         curve1,
         curve2,
         curve3);
+    worldPosition = position;
 
     gl_Position =
         projection *
         view *
-        scene *
         model *
         vec4(position, 1.0);
 }

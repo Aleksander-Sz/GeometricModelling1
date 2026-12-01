@@ -138,7 +138,7 @@ Shader::Shader(const char* vertexPath, const char* tessellationControlPath, cons
 	if (!success)
 	{
 		glGetProgramInfoLog(ID, 512, NULL, infoLog);
-		std::cout << "ERROR::SHADER::PROGRAM::LINKING_FAILED\n" <<
+		std::cout << "ERROR::SHADER::PROGRAM::LINKING_FAILED\n" << vertexPath << " + " << fragmentPath <<
 			infoLog << std::endl;
 	}
 	// delete shaders; they’re linked into our program and no longer necessary
