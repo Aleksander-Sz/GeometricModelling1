@@ -797,7 +797,7 @@ int main()
 		if (ImGui::CollapsingHeader("Machining Menu"))
 		{
 			ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.8f, 1.0f), "Machining Menu");
-			static char gcodeLoadPathBuffer[256] = "GCode/1.gcode";
+			static char gcodeLoadPathBuffer[256] = "GCode/1.k16";
 			ImGui::InputText("Gcode Path", gcodeLoadPathBuffer, IM_ARRAYSIZE(gcodeLoadPathBuffer));
 			if (ImGui::Button("Load GCode"))
 			{
@@ -832,6 +832,12 @@ int main()
 				std::vector<float> heights = scene->RenderHeightMap(machining.Simulator.Material.sizeX, machining.Simulator.Material.sizeZ, machining.Simulator.Material.resolutionX, machining.Simulator.Material.resolutionZ, machining.Simulator.Material.offset);
 				machining.Creator.RoughMachining(heights);
 				machining.Simulator.Material.SetHeightMap(heights);
+			}
+			static char gcodeSavePathBuffer[256] = "GCode/test.k16";
+			ImGui::InputText("Gcode Path##2", gcodeSavePathBuffer, IM_ARRAYSIZE(gcodeSavePathBuffer));
+			if (ImGui::Button("Save GCode"))
+			{
+				machining.Creator.SaveGCode(gcodeSavePathBuffer);
 			}
 		}
 

@@ -144,8 +144,8 @@ GCommand::GCommand(CommandType _command, float _x, float _y, float _z)
 {
 	command = _command;
 	x = _x;
-	y = _z;
-	z = _y; // Z and Y swapped on purpose
+	y = _y;
+	z = _z;
 }
 
 GCommand::GCommand(std::string line)
@@ -580,15 +580,17 @@ void PathCreator::RoughMachining(std::vector<float>& heightMap)
 	commands.push_back(GCommand(CommandType::G00, startX - 12.0f, 00.0f, startZ));
 
 	// toolbit position
-	aa::vec3 position(0.0f, 60.0f, 0.0f);
+	aa::vec3 position(startX, 15.5f, startZ);
 
 	// Line generation loop
 	// zig-zag pattern
 	float direction = 1.0f; // 1.0f for forward, -1.0f for backward
-	while(position.z <= endZ && position.x < endX)
+	while(position.z <= endZ || position.x < endX)
 	{
 		// Implementation for generating toolpaths
 		// Draw one line
+		position.x = (direction==1.0f ? endX : startX);
+		commands.push_back(GCommand(CommandType::G01, position.x, position.y, position.z));
 		position.z += pathWidth;
 		commands.push_back(GCommand(CommandType::G01, position.x, position.y, position.z)); // move to the next line
 		direction *= -1.0f; // Change direction for the next line
@@ -602,4 +604,32 @@ void PathCreator::NewMaterial(float _x, float _z, unsigned int _resolutionX, uns
 	resolutionX = _resolutionX;
 	resolutionZ = _resolutionZ;
 	offset = _offset;
+}
+
+void PathCreator::SaveGCode(const char* filename)
+{
+	std::ofstream file(filename);
+	if (!file.is_open())
+		return; // Failed to open file
+	for (const GCommand& cmd : commands)
+	{
+		std::string commandStr;
+		switch (cmd.command)
+		{
+		case CommandType::G00:
+			commandStr = "G00";
+			break;
+		case CommandType::G01:
+			commandStr = "G01";
+			break;
+		default:
+			continue; // Skip undefined commands
+		}
+		file << commandStr
+			<< " X" << -cmd.x // Negate X for G-code
+			<< " Y" << cmd.z  // Swap Y and Z for G-code
+			<< " Z" << cmd.y  // Swap Y and Z for G-code
+			<< "\n";
+	}
+	file.close();
 }

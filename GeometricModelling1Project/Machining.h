@@ -80,6 +80,7 @@ public:
 	PathCreator();
 	void RoughMachining(std::vector<float>& heightMap);
 	void NewMaterial(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset);
+	void SaveGCode(const char* filename);
 private:
 	std::vector<GCommand> commands;
 	unsigned int resolutionX = 1000, resolutionZ = 1000;
