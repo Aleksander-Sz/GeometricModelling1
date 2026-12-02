@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <filesystem>
 #include "Shapes.h"
+#include <iomanip>
 
 enum CommandType
 {
@@ -79,14 +80,19 @@ class PathCreator
 public:
 	PathCreator();
 	void RoughMachining(std::vector<float>& heightMap);
+	void GenerateMachiningLine(
+		float startX, float endX, float z, float startY,
+		float clearance, float sampleSpacing, const std::vector<float>& heightMap);
+	float SampleSafeHeightMap(
+		const std::vector<float>& heightMap, float x, float z, float startY, float clearance) const;
 	void NewMaterial(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset);
 	void SaveGCode(const char* filename);
 private:
 	std::vector<GCommand> commands;
 	unsigned int resolutionX = 1000, resolutionZ = 1000;
 	// Match the default material geometry used by PathSimulator.
-	float sizeX = 180.0f, sizeZ = 180.0f;
-	aa::vec3 offset = aa::vec3(-90.0f, 0.0f, -90.0f);
+	float sizeX = 150.0f, sizeZ = 150.0f;
+	aa::vec3 offset = aa::vec3(-75.0f, 0.0f, -75.0f);
 };
 
 class Machining

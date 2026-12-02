@@ -815,7 +815,7 @@ int main()
 			ImGui::SliderFloat("Starting Material Height", &machining.Simulator.materialHeight, 0.1f, 2.0f);
 			ImGui::SliderFloat("Mill diameter", &machining.Simulator.toolDiameter, 1.0f, 20.0f);
 			ImGui::SliderFloat("Speed", &machining.Simulator.stepsPerSecond, 0.5f, 100.0f);
-			static float _height = 60.0f;
+			static float _height = 50.0f;
 			ImGui::SliderFloat("Block Height", &_height, 10.0f, 60.0f);
 			if (ImGui::Button("ResetBlock"))
 			{

@@ -407,7 +407,7 @@ void MachinedMaterial::ApplyToolpathSegment(
 	const aa::vec3& start,
 	const aa::vec3& end,
 	float toolDiameter,
-	bool isSpherical)
+	bool isSpherical) // TODO: error on fast movement inside of the material
 {
 	if (toolDiameter <= 0.0f)
 		return;
@@ -567,34 +567,163 @@ PathCreator::PathCreator()
 
 void PathCreator::RoughMachining(std::vector<float>& heightMap)
 {
+	commands.clear();
+	float toolRadius = 8.0f; // 16 mm diameter
 	float pathWidth = 12.0f; // 12 mm for a good roughing pass
 	// Let's start by defining the bounding box for the toolpaths
-	float margin = 5.0f; // Extra margin around the material for toolpaths
+	float margin = toolRadius + 1.0f; // Extra margin around the material for toolpaths
 	float startX = offset.x - margin;
 	float startZ = offset.z - margin;
 	float endX = offset.x + sizeX + margin;
 	float endZ = offset.z + sizeZ + margin;
 
-	commands.push_back(GCommand(CommandType::G00, 0.0f, 60.0f, 0.0f));
-	commands.push_back(GCommand(CommandType::G00, startX - 12.0f, 60.0f, startZ));
-	commands.push_back(GCommand(CommandType::G00, startX - 12.0f, 00.0f, startZ));
+	float safeY = 60.0f;
+	float startY = 33.5f;
+	float clearance = 1.0f;
+	float sampleSpacing = 1.0f; // Sample every 1 mm along the path
+
+	commands.push_back(GCommand(CommandType::G01, 0.0f, safeY, 0.0f));
+	commands.push_back(GCommand(CommandType::G01, startX - 12.0f, safeY, startZ));
+	commands.push_back(GCommand(CommandType::G01, startX - 12.0f, startY + 0.001f, startZ));
 
 	// toolbit position
-	aa::vec3 position(startX, 15.5f, startZ);
+	aa::vec3 position(startX, startY, startZ);
 
 	// Line generation loop
 	// zig-zag pattern
 	float direction = 1.0f; // 1.0f for forward, -1.0f for backward
-	while(position.z <= endZ || position.x < endX)
+	while(position.z <= endZ)
 	{
 		// Implementation for generating toolpaths
 		// Draw one line
-		position.x = (direction==1.0f ? endX : startX);
-		commands.push_back(GCommand(CommandType::G01, position.x, position.y, position.z));
+		float targetX = (direction == 1.0f ? endX : startX);
+		GenerateMachiningLine(
+			position.x,
+			targetX,
+			position.z,
+			startY,
+			clearance,
+			sampleSpacing,
+			heightMap
+		);
+		position.x = targetX;
 		position.z += pathWidth;
-		commands.push_back(GCommand(CommandType::G01, position.x, position.y, position.z)); // move to the next line
+		if (position.z <= endZ)
+		{
+			commands.push_back(GCommand(CommandType::G01, position.x, startY, position.z)); // move to the next line
+		}
 		direction *= -1.0f; // Change direction for the next line
 	}
+	commands.push_back(GCommand(CommandType::G01, position.x, safeY, position.z)); // move to safe height
+	commands.push_back(GCommand(CommandType::G01, 0.0f, safeY, 0.0f)); // move to safe height
+}
+
+void PathCreator::GenerateMachiningLine(
+	float startX,
+	float endX,
+	float z,
+	float startY,
+	float clearance,
+	float sampleSpacing,
+	const std::vector<float>& heightMap)
+{
+	float distance = std::abs(endX - startX);
+	unsigned int steps = std::max(
+		1u,
+		static_cast<unsigned int>(std::ceil(distance / sampleSpacing))
+	);
+	for (unsigned int i = 0; i <= steps; i++)
+	{
+		float t = static_cast<float>(i) / steps;
+		float x = startX + (endX - startX) * t;
+		float targetY = SampleSafeHeightMap(
+			heightMap,
+			x,
+			z,
+			startY,
+			clearance
+		);
+		GCommand& last = commands.back();
+		bool canCollapse =
+			commands.size() >= 2 &&
+			last.command == CommandType::G01 &&
+			last.y == targetY && last.z == z &&
+			commands[commands.size() - 2].y == targetY &&
+			commands[commands.size() - 2].z == z;
+		if (last.x == x && last.y == targetY && last.z == z)
+			continue;
+		if (canCollapse)
+		{
+			last.x = x;
+		}
+		else
+		{
+			commands.push_back(GCommand(CommandType::G01, x, targetY, z));
+		}
+	}
+}
+
+float PathCreator::SampleSafeHeightMap(
+	const std::vector<float>& heightMap,
+	float x,
+	float z,
+	float startY,
+	float clearance) const
+{
+	constexpr float toolRadius = 8.0f; // 16 mm diameter
+	if (resolutionX == 0 || resolutionZ == 0)
+		throw std::invalid_argument("Height map resolution must be positive.");
+	if (sizeX <= 0.0f || sizeZ <= 0.0f)
+		throw std::invalid_argument("Height map dimensions must be positive.");
+	const unsigned int samplesX = resolutionX + 1;
+	const unsigned int samplesZ = resolutionZ + 1;
+	if (heightMap.size() != static_cast<size_t>(samplesX) * samplesZ)
+		throw std::invalid_argument("Height map has an incorrect size.");
+	const float pixelWidth = sizeX / static_cast<float>(resolutionX);
+	const float pixelDepth = sizeZ / static_cast<float>(resolutionZ);
+	const float radiusSquared = toolRadius * toolRadius;
+	int minCellX = static_cast<int>(std::floor((x - toolRadius - offset.x) / pixelWidth));
+	int maxCellX = static_cast<int>(std::floor((x + toolRadius - offset.x) / pixelWidth));
+	int minCellZ = static_cast<int>(std::floor((z - toolRadius - offset.z) / pixelDepth));
+	int maxCellZ = static_cast<int>(std::floor((z + toolRadius - offset.z) / pixelDepth));
+	const int lastCellX = static_cast<int>(resolutionX) - 1;
+	const int lastCellZ = static_cast<int>(resolutionZ) - 1;
+	// Cutter footprint does not overlap the height map at all.
+	if (maxCellX < 0 || minCellX > lastCellX || maxCellZ < 0 || minCellZ > lastCellZ)
+		return startY;
+	minCellX = std::clamp(minCellX, 0, lastCellX);
+	maxCellX = std::clamp(maxCellX, 0, lastCellX);
+	minCellZ = std::clamp(minCellZ, 0, lastCellZ);
+	maxCellZ = std::clamp(maxCellZ, 0, lastCellZ);
+	float requiredY = startY;
+	for (int iz = minCellZ; iz <= maxCellZ; iz++)
+	{
+		for (int ix = minCellX; ix <= maxCellX; ix++)
+		{
+			float cellMinX = offset.x + ix * pixelWidth;
+			float cellMaxX = cellMinX + pixelWidth;
+			float cellMinZ = offset.z + iz * pixelDepth;
+			float cellMaxZ = cellMinZ + pixelDepth;
+			float closestX = std::clamp(x, cellMinX, cellMaxX);
+			float closestZ = std::clamp(z, cellMinZ, cellMaxZ);
+			float dx = x - closestX;
+			float dz = z - closestZ;
+			float distanceSquared = dx * dx + dz * dz;
+			if (distanceSquared > radiusSquared)
+				continue;
+			float h00 = heightMap[static_cast<size_t>(iz) * samplesX + ix];
+			float h10 = heightMap[static_cast<size_t>(iz) * samplesX + (ix + 1)];
+			float h01 = heightMap[static_cast<size_t>(iz + 1) * samplesX + ix];
+			float h11 = heightMap[static_cast<size_t>(iz + 1) * samplesX + (ix + 1)];
+			float cellHeight = std::max({ h00, h10, h01, h11 });
+			// Tip height required so the ball surface (tipY + R - sqrt(R^2 - d^2))
+			// stays at or above (cellHeight + clearance).
+			float verticalOffset = std::sqrt(radiusSquared - distanceSquared);
+			float candidateY = cellHeight + verticalOffset - toolRadius + clearance;
+			requiredY = std::max(requiredY, candidateY);
+		}
+	}
+	return requiredY;
 }
 
 void PathCreator::NewMaterial(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset)
@@ -611,6 +740,7 @@ void PathCreator::SaveGCode(const char* filename)
 	std::ofstream file(filename);
 	if (!file.is_open())
 		return; // Failed to open file
+	file << std::fixed << std::setprecision(3);
 	for (const GCommand& cmd : commands)
 	{
 		std::string commandStr;
