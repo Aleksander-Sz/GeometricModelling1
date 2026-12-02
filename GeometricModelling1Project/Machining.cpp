@@ -58,7 +58,8 @@ void PathSimulator::StartSimulation()
 		return;
 	simulationInProgress = true;
 	finishedSteps = 0;
-	startTimestamp = std::chrono::high_resolution_clock::now();
+	currentStep = 0.0;
+	lastTimestamp = std::chrono::high_resolution_clock::now();
 	finishNow = false;
 }
 
@@ -77,12 +78,15 @@ void PathSimulator::Draw(Shader& shader)
 	if (simulationInProgress)
 	{
 		// get time difference
-		auto newTimestamp = std::chrono::high_resolution_clock::now();
-		auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(newTimestamp - startTimestamp);
-		long long elapsedMilliseconds = duration.count();
+		auto now = std::chrono::high_resolution_clock::now();
+		double dt = std::chrono::duration<double>(now - lastTimestamp).count();
+		lastTimestamp = now;
+		currentStep += dt * stepsPerSecond;
+		size_t simulationStep = static_cast<size_t>(currentStep);
+		float stepProgress = static_cast<float>(currentStep - simulationStep);
 
-		size_t simulationStep = (size_t)((float)elapsedMilliseconds * stepsPerSecond) / 1000;
-		float stepProgress = (float)((int)((float)elapsedMilliseconds * stepsPerSecond) % 1000) / 1000;
+		const size_t lastSegment = commands.size() - 1;
+		size_t targetStep = finishNow ? lastSegment : std::min(simulationStep, lastSegment);
 
 		// Instant finish
 		if (finishNow)
@@ -111,7 +115,7 @@ void PathSimulator::Draw(Shader& shader)
 
 			// Remove the material if the next segment is finished
 
-			while (simulationStep > finishedSteps)
+			while (targetStep > finishedSteps)
 			{
 				aa::vec3 start = commands[finishedSteps].xyz();
 				aa::vec3 end = commands[finishedSteps + 1].xyz();
@@ -140,8 +144,8 @@ GCommand::GCommand(CommandType _command, float _x, float _y, float _z)
 {
 	command = _command;
 	x = _x;
-	y = _y;
-	z = _z;
+	y = _z;
+	z = _y; // Z and Y swapped on purpose
 }
 
 GCommand::GCommand(std::string line)
@@ -239,7 +243,7 @@ MachinedMaterial::MachinedMaterial(float x, float z, unsigned int _resolutionX, 
 	sizeX = x;
 	sizeZ = z;
 	offset = _offset;
-	heights.assign(static_cast<size_t>(resolutionX + 1) * (resolutionZ + 1), 0.0f);
+	heights.assign(static_cast<size_t>(resolutionX + 1) * (resolutionZ + 1), 50.0f);
 
 	glGenVertexArrays(1, &VAO);
 	glGenBuffers(1, &VBO);
@@ -504,7 +508,7 @@ void MachinedMaterial::ApplyToolpathSegment(
 				{
 					CallError("Illegal descending with a flat bit!");
 				}
-				if (cuttingDepth > toolDiameter) // Cutting too deep
+				if (cuttingDepth > toolDiameter * 2.0f) // Cutting too deep
 				{
 					CallError("Cutting too deep!");
 				}
@@ -561,42 +565,33 @@ PathCreator::PathCreator()
 	;
 }
 
-void PathCreator::RoughMachining(std::vector<int> shapes)
+void PathCreator::RoughMachining(std::vector<float>& heightMap)
 {
-	// Let's start by creating a height map of the model;
-	//std::vector<float> heights = std::vector<float>(static_cast<size_t>(resolutionX + 1) * (resolutionZ + 1), 0.0f);
-	heights = std::vector<float>(static_cast<size_t>(resolutionX + 1) * (resolutionZ + 1), 0.0f);
-	points.clear();
-	aa::vec3 position = aa::vec3(0.0f, 0.0f, 0.0f);
-	for (size_t i = 0; i < shapes.size(); i++)
+	float pathWidth = 12.0f; // 12 mm for a good roughing pass
+	// Let's start by defining the bounding box for the toolpaths
+	float margin = 5.0f; // Extra margin around the material for toolpaths
+	float startX = offset.x - margin;
+	float startZ = offset.z - margin;
+	float endX = offset.x + sizeX + margin;
+	float endZ = offset.z + sizeZ + margin;
+
+	commands.push_back(GCommand(CommandType::G00, 0.0f, 60.0f, 0.0f));
+	commands.push_back(GCommand(CommandType::G00, startX - 12.0f, 60.0f, startZ));
+	commands.push_back(GCommand(CommandType::G00, startX - 12.0f, 00.0f, startZ));
+
+	// toolbit position
+	aa::vec3 position(0.0f, 60.0f, 0.0f);
+
+	// Line generation loop
+	// zig-zag pattern
+	float direction = 1.0f; // 1.0f for forward, -1.0f for backward
+	while(position.z <= endZ && position.x < endX)
 	{
-		ISurface* surface = dynamic_cast<ISurface*>(ShapeTable::GetShapeByID(shapes[i]));
-		if (surface == nullptr)
-			continue;
-		for (size_t j = 0; j < 2500; j++)
-		{
-			float u = static_cast<float>(j % 50) / 49.0f;
-			float v = static_cast<float>(j / 50) / 49.0f;
-			position = surface->Evaluate(u, v);
-			// Surface points are in world coordinates; the height map grid is local
-			// to the material, whose origin is given by offset.
-			aa::vec3 localPosition = position - offset;
-
-			float gridX = (localPosition.x / sizeX) * static_cast<float>(resolutionX);
-			float gridZ = (localPosition.z / sizeZ) * static_cast<float>(resolutionZ);
-			int rawI = static_cast<int>(std::round(gridX));
-			int rawJ = static_cast<int>(std::round(gridZ));
-			unsigned int ii = static_cast<unsigned int>(std::clamp(rawI, 0, static_cast<int>(resolutionX)));
-			unsigned int jj = static_cast<unsigned int>(std::clamp(rawJ, 0, static_cast<int>(resolutionZ)));
-			const unsigned int width = resolutionX + 1;
-			size_t index = static_cast<size_t>(jj) * width + ii;
-
-			heights[index] = std::max(heights[index], position.y);
-			static int counter = 0;
-			if (counter % 13 == 0)
-				points.push_back(ShapeTable::AddShape(new Point(position)));
-			counter++;
-		}
+		// Implementation for generating toolpaths
+		// Draw one line
+		position.z += pathWidth;
+		commands.push_back(GCommand(CommandType::G01, position.x, position.y, position.z)); // move to the next line
+		direction *= -1.0f; // Change direction for the next line
 	}
 }
 

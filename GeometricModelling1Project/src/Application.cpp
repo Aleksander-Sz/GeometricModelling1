@@ -829,9 +829,9 @@ int main()
 			// Path Creator
 			if (ImGui::Button("Create Rough Paths"))
 			{
-				machining.Creator.heights = scene->RenderHeightMap(machining.Simulator.Material.sizeX, machining.Simulator.Material.sizeZ, machining.Simulator.Material.resolutionX, machining.Simulator.Material.resolutionZ, machining.Simulator.Material.offset);
-				//machining.Creator.RoughMachining(scene->shapes);
-				machining.Simulator.Material.SetHeightMap(machining.Creator.heights);
+				std::vector<float> heights = scene->RenderHeightMap(machining.Simulator.Material.sizeX, machining.Simulator.Material.sizeZ, machining.Simulator.Material.resolutionX, machining.Simulator.Material.resolutionZ, machining.Simulator.Material.offset);
+				machining.Creator.RoughMachining(heights);
+				machining.Simulator.Material.SetHeightMap(heights);
 			}
 		}
 

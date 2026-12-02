@@ -58,9 +58,9 @@ public:
 	void Draw(Shader& shader);
 	void NewMaterial(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset);
 	std::string getError();
-	MachinedMaterial Material = MachinedMaterial(180.0f, 180.0f, 1000, 1000, aa::vec3(-90.0f, 0.0f, -90.0f));
+	MachinedMaterial Material = MachinedMaterial(150.0f, 150.0f, 1000, 1000, aa::vec3(-75.0f, 0.0f, -75.0f));
 	bool displayMaterial = false;
-	float materialHeight = 60.0f;
+	float materialHeight = 50.0f;
 	float toolDiameter = 16.0f;
 	bool isToolSpherical = false;
 	float stepsPerSecond = 1.0f;
@@ -69,7 +69,8 @@ private:
 	unsigned int VAO, VBO;
 	bool simulationInProgress = false;
 	unsigned int finishedSteps = 0;
-	std::chrono::steady_clock::time_point startTimestamp;
+	std::chrono::steady_clock::time_point lastTimestamp;
+	double currentStep = 0.0;
 	bool finishNow = false;
 };
 
@@ -77,10 +78,8 @@ class PathCreator
 {
 public:
 	PathCreator();
-	void RoughMachining(std::vector<int> shapes);
+	void RoughMachining(std::vector<float>& heightMap);
 	void NewMaterial(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset);
-	std::vector<float> heights;
-	std::vector<int> points;
 private:
 	std::vector<GCommand> commands;
 	unsigned int resolutionX = 1000, resolutionZ = 1000;
