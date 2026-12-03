@@ -831,7 +831,11 @@ int main()
 			{
 				std::vector<float> heights = scene->RenderHeightMap(machining.Simulator.Material.sizeX, machining.Simulator.Material.sizeZ, machining.Simulator.Material.resolutionX, machining.Simulator.Material.resolutionZ, machining.Simulator.Material.offset);
 				machining.Creator.RoughMachining(heights);
-				machining.Simulator.Material.SetHeightMap(heights);
+				//machining.Simulator.Material.SetHeightMap(heights);
+			}
+			if (ImGui::Button("Create F10 Paths"))
+			{
+				scene->shapes.push_back(ShapeTable::AddShape(new BezierSurface(aa::vec3(0.0f, 15.0f, 0.0f), 1, 1, 150.0f, 150.0f, false, false)));
 			}
 			static char gcodeSavePathBuffer[256] = "GCode/test.k16";
 			ImGui::InputText("Gcode Path##2", gcodeSavePathBuffer, IM_ARRAYSIZE(gcodeSavePathBuffer));

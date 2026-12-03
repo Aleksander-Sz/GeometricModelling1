@@ -1366,10 +1366,10 @@ BezierSurface::BezierSurface(aa::vec3 position, int a, int b, float dimensionX, 
 			pointsX = a + 3;
 			pointsZ = b + 3;
 		}
-		float stepX = dimensionX / pointsX;
-		float stepZ = dimensionZ / pointsZ;
-		position.x -= (dimensionX - stepX) / 2.0f;
-		position.z -= (dimensionZ - stepZ) / 2.0f;
+		float stepX = dimensionX / (pointsX - 1);
+		float stepZ = dimensionZ / (pointsZ - 1);
+		position.x -= dimensionX / 2.0f;
+		position.z -= dimensionZ / 2.0f;
 		for (size_t i = 0; i < pointsX; i++)
 		{
 			controlPoints.push_back(std::vector<int>());

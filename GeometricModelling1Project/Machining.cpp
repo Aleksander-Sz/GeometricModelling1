@@ -619,7 +619,7 @@ void PathCreator::RoughMachining(std::vector<float>& heightMap)
 		}
 		if (i == 0)
 		{
-			startY = 15.0f; // Lower the tool for the next layer
+			startY = 15.0f - clearance; // Lower the tool for the next layer
 			commands.push_back(GCommand(CommandType::G01, position.x, safeY, position.z)); // move to safe height
 			position.x = startX;
 			position.y = startY;
@@ -666,9 +666,17 @@ void PathCreator::GenerateMachiningLine(
 			commands[commands.size() - 2].z == z;
 		if (last.x == x && last.y == targetY && last.z == z)
 			continue;
+		float dy = 0.0f;
+		if (x - last.x >= 0.0001f)
+			dy = (targetY - last.y) / (x - last.x);
 		if (canCollapse)
 		{
 			last.x = x;
+		}
+		else if (dy<=-maxDescentRate)
+		{
+			targetY = last.y - maxDescentRate * (x - last.x);
+			commands.push_back(GCommand(CommandType::G01, x, targetY, z));
 		}
 		else
 		{
@@ -738,6 +746,23 @@ float PathCreator::SampleSafeHeightMap(
 		}
 	}
 	return requiredY;
+}
+
+void PathCreator::FlatBitMachining(std::vector<int>& shapes, float height, float sampleSpacing, float toolDiameter)
+{
+	std::vector<ISurface*> surfaces;
+	for (size_t i = 0; i < shapes.size(); i++)
+	{
+		ISurface* surface = dynamic_cast<ISurface*>(ShapeTable::GetShapeByID(shapes[i]));
+		if (surface != nullptr)
+			surfaces.push_back(surface);
+	}
+	BezierSurface baseSurface = BezierSurface(aa::vec3(0.0f, height, 0.0f), 1, 1, sizeX, sizeZ, false, false);
+	for (size_t i = 0; i < surfaces.size(); i++)
+	{
+		Intersection intersection = Intersection(&baseSurface, surfaces[i]);
+		Line intersectionCurve = Line(intersection.ConvertToCurve());
+	}
 }
 
 void PathCreator::NewMaterial(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset)

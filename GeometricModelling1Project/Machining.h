@@ -85,6 +85,7 @@ public:
 		float clearance, float sampleSpacing, const std::vector<float>& heightMap);
 	float SampleSafeHeightMap(
 		const std::vector<float>& heightMap, float x, float z, float startY, float clearance) const;
+	void FlatBitMachining(std::vector<int>& shapes, float height, float sampleSpacing = 0.1f, float toolDiameter = 10.0f);
 	void NewMaterial(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset);
 	void SaveGCode(const char* filename);
 private:
@@ -93,6 +94,7 @@ private:
 	// Match the default material geometry used by PathSimulator.
 	float sizeX = 150.0f, sizeZ = 150.0f;
 	aa::vec3 offset = aa::vec3(-75.0f, 0.0f, -75.0f);
+	float maxDescentRate = 3.0f; // Maximum descent rate in mm per mm of horizontal travel.
 };
 
 class Machining
