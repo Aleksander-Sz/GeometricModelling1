@@ -589,30 +589,44 @@ void PathCreator::RoughMachining(std::vector<float>& heightMap)
 	// toolbit position
 	aa::vec3 position(startX, startY, startZ);
 
-	// Line generation loop
-	// zig-zag pattern
-	float direction = 1.0f; // 1.0f for forward, -1.0f for backward
-	while(position.z <= endZ)
+	// two layers
+	for (size_t i = 0; i < 2; i++)
 	{
-		// Implementation for generating toolpaths
-		// Draw one line
-		float targetX = (direction == 1.0f ? endX : startX);
-		GenerateMachiningLine(
-			position.x,
-			targetX,
-			position.z,
-			startY,
-			clearance,
-			sampleSpacing,
-			heightMap
-		);
-		position.x = targetX;
-		position.z += pathWidth;
-		if (position.z <= endZ)
+		// Line generation loop
+		// zig-zag pattern
+		float direction = 1.0f; // 1.0f for forward, -1.0f for backward
+		while (position.z <= endZ)
 		{
-			commands.push_back(GCommand(CommandType::G01, position.x, startY, position.z)); // move to the next line
+			// Implementation for generating toolpaths
+			// Draw one line
+			float targetX = (direction == 1.0f ? endX : startX);
+			GenerateMachiningLine(
+				position.x,
+				targetX,
+				position.z,
+				startY,
+				clearance,
+				sampleSpacing,
+				heightMap
+			);
+			position.x = targetX;
+			position.z += pathWidth;
+			if (position.z <= endZ)
+			{
+				commands.push_back(GCommand(CommandType::G01, position.x, startY, position.z)); // move to the next line
+			}
+			direction *= -1.0f; // Change direction for the next line
 		}
-		direction *= -1.0f; // Change direction for the next line
+		if (i == 0)
+		{
+			startY = 15.0f; // Lower the tool for the next layer
+			commands.push_back(GCommand(CommandType::G01, position.x, safeY, position.z)); // move to safe height
+			position.x = startX;
+			position.y = startY;
+			position.z = startZ;
+			commands.push_back(GCommand(CommandType::G01, position.x, safeY,  position.z)); // move to safe height
+			commands.push_back(GCommand(CommandType::G01, position.x, position.y, position.z)); // move to safe height
+		}
 	}
 	commands.push_back(GCommand(CommandType::G01, position.x, safeY, position.z)); // move to safe height
 	commands.push_back(GCommand(CommandType::G01, 0.0f, safeY, 0.0f)); // move to safe height
