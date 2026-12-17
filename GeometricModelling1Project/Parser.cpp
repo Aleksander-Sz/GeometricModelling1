@@ -101,6 +101,10 @@ std::vector<int> Parser::LoadScene(const char* filename)
 			aa::mat4 S = aa::scale(aa::vec3(g["scale"]["x"], g["scale"]["x"], g["scale"]["x"]));
 
 			newTorus->setModel(T * R * S);
+			if (g.contains("name"))
+				newTorus->setName(g["name"]);
+			if (g.contains("offsetDirectionFlipped"))
+				newTorus->offsetDirectionFlipped = g["offsetDirectionFlipped"];
 			shapes.push_back(ShapeTable::AddShape(newTorus));
 		}
 		else if ((type == "chain") || (type == "bezierC0") || (type == "bezierC2") || (type == "interpolatedC2"))
@@ -174,6 +178,8 @@ std::vector<int> Parser::LoadScene(const char* filename)
 			BezierSurface* newSurface = new BezierSurface(controlPoints, isC2, isCylinder, subdivisionsU, subdivisionsV);
 			if (g.contains("name"))
 				newSurface->setName(g["name"]);
+			if (g.contains("offsetDirectionFlipped"))
+				newSurface->offsetDirectionFlipped = g["offsetDirectionFlipped"];
 			shapes.push_back(ShapeTable::AddShape(newSurface));
 		}
 		else

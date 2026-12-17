@@ -105,6 +105,10 @@ public:
 
 	bool WrapU = false;
 	bool WrapV = false;
+
+	bool offsetDirectionFlipped = false;
+
+	virtual std::string getName() = 0;
 };
 
 class OffsetSurface : public ISurface
@@ -137,6 +141,8 @@ public:
 	aa::vec3 Normal(float u, float v);
 	aa::vec3 OffsetDirection(float u, float v);
 
+	std::string getName() override { return "Offset Surface"; }
+
 private:
 	ISurface& baseSurface;
 	float offsetDistance; // Signed: negate to flip offset direction if cross(Du, Dv) points inward
@@ -164,6 +170,7 @@ public:
 	aa::vec3 Dv(float u, float v) override;
 	void setClippingTexture(unsigned int textureID) override;
 	void Draw() override;
+	std::string getName() override { return shapeName; }
 private:
 	float R, r;
 	int s1, s2;
@@ -310,6 +317,7 @@ public:
 	void setClippingTexture(unsigned int textureID) override;
 	int uCount();
 	int vCount();
+	std::string getName() override { return shapeName; }
 private:
 	void MeshC0();
 	void MeshC2();

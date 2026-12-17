@@ -420,6 +420,8 @@ aa::vec3 OffsetSurface::Normal(float u, float v)
 	float len = aa::length(n);
 	if (len < 1e-8f)
 		return aa::vec3(0.0f, 0.0f, 0.0f);
+	if (baseSurface.offsetDirectionFlipped)
+		n = -n;
 
 	return n / len;
 }
@@ -685,6 +687,7 @@ void Torus::PrintImGuiOptions()
 	dirty |= ImGui::InputInt("s2", (int*)&s2, 3, 500);
 	if (ImGui::Button("Reverse Clip"))
 		reverseClip = !reverseClip;
+	ImGui::Checkbox("Flip Offset Direction", &offsetDirectionFlipped);
 }
 
 void Torus::Serialize(nlohmann::json& j)
@@ -706,6 +709,7 @@ void Torus::Serialize(nlohmann::json& j)
 	};
 	j["scale"] = { { "x", sqrt(model[0][0] * model[0][0] + model[1][0] * model[1][0] + model[2][0] * model[2][0]) }, { "y", sqrt(model[0][1] * model[0][1] + model[1][1] * model[1][1] + model[2][1] * model[2][1]) }, { "z", sqrt(model[0][2] * model[0][2] + model[1][2] * model[1][2] + model[2][2] * model[2][2]) } };
 	j["samples"] = { { "u", s1 }, { "v", s2 } };
+	j["offsetDirectionFlipped"] = offsetDirectionFlipped;
 }
 
 aa::vec3 Torus::Evaluate(float u, float v)
@@ -1596,6 +1600,7 @@ void BezierSurface::PrintImGuiOptions()
 	ImGui::Checkbox("Display Control Net", &displayControlNet);
 	if (ImGui::Button("Reverse Clip"))
 		reverseClip = !reverseClip;
+	ImGui::Checkbox("Flip Offset Direction", &offsetDirectionFlipped);
 }
 
 void BezierSurface::RemoveDeletedPoints()
@@ -1652,7 +1657,7 @@ void BezierSurface::Serialize(nlohmann::json& j)
 	j["samples"]["v"] = subdivisionsU; // temporary, TODO: find the real cause
 	j["size"]["u"] = sizeU;
 	j["size"]["v"] = sizeV;
-	
+	j["offsetDirectionFlipped"] = offsetDirectionFlipped;
 }
 
 std::vector<SurfaceEdge> BezierSurface::GetBoundaryEdges()
