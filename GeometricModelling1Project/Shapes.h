@@ -107,6 +107,31 @@ public:
 	bool WrapV = false;
 };
 
+class OffsetSurface : public ISurface
+{
+public:
+	OffsetSurface(ISurface& _baseSurface, float _offsetDistance, float _derivativeStep = 1e-4f);
+	virtual ~OffsetSurface() = default;
+
+	// ISurface interface
+	aa::vec3 Evaluate(float u, float v) override;
+	aa::vec3 Du(float u, float v) override;
+	aa::vec3 Dv(float u, float v) override;
+	void setClippingTexture(unsigned int textureID) override;
+
+	// Offset controls
+	void setOffsetDistance(float _offsetDistance);
+	float getOffsetDistance() const;
+	aa::vec3 Normal(float u, float v);
+
+private:
+	ISurface& baseSurface;
+	float offsetDistance; // Signed: negate to flip offset direction if cross(Du, Dv) points inward
+	float derivativeStep; // Step h for finite-difference Du / Dv
+
+	float adjustParam(float t, bool wrap) const;
+};
+
 class Torus : public Meshable, public ISurface
 {
 public:

@@ -90,10 +90,10 @@ std::vector<int> Parser::LoadScene(const char* filename)
 			);
 
 			aa::vec4 rot(
-				g["rotation"]["w"],
 				g["rotation"]["x"],
 				g["rotation"]["y"],
-				g["rotation"]["z"]
+				g["rotation"]["z"],
+				g["rotation"]["w"]
 			);
 			aa::mat4 T = aa::translate(pos);
 			aa::mat4 R = QuatToMat4(rot);//; * aa::rotate(aa::mat4(1.0f), aa::Axis::X, aa::radians(90.0f));
@@ -172,6 +172,8 @@ std::vector<int> Parser::LoadScene(const char* filename)
 			int subdivisionsU = g["samples"]["u"];
 			int subdivisionsV = g["samples"]["v"];
 			BezierSurface* newSurface = new BezierSurface(controlPoints, isC2, isCylinder, subdivisionsU, subdivisionsV);
+			if (g.contains("name"))
+				newSurface->setName(g["name"]);
 			shapes.push_back(ShapeTable::AddShape(newSurface));
 		}
 		else

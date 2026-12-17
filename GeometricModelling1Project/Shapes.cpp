@@ -385,6 +385,106 @@ void Point::InvalidateDependentShapes()
 	}
 }
 
+// OffsetSurface class functions
+
+OffsetSurface::OffsetSurface(ISurface& _baseSurface, float _offsetDistance, float _derivativeStep)
+	: baseSurface(_baseSurface),
+	offsetDistance(_offsetDistance),
+	derivativeStep(_derivativeStep)
+{
+	WrapU = baseSurface.WrapU;
+	WrapV = baseSurface.WrapV;
+}
+
+float OffsetSurface::adjustParam(float t, bool wrap) const
+{
+	if (wrap)
+		return t - std::floor(t); // Wraps into [0.0f, 1.0f)
+	return std::clamp(t, 0.0f, 1.0f);
+}
+
+aa::vec3 OffsetSurface::Normal(float u, float v)
+{
+	u = adjustParam(u, WrapU);
+	v = adjustParam(v, WrapV);
+
+	aa::vec3 du = baseSurface.Du(u, v);
+	aa::vec3 dv = baseSurface.Dv(u, v);
+	aa::vec3 n = aa::cross(du, dv);
+
+	float len = aa::length(n);
+	if (len < 1e-8f)
+		return aa::vec3(0.0f, 0.0f, 0.0f);
+
+	return n / len;
+}
+
+aa::vec3 OffsetSurface::Evaluate(float u, float v)
+{
+	u = adjustParam(u, WrapU);
+	v = adjustParam(v, WrapV);
+
+	return baseSurface.Evaluate(u, v) + Normal(u, v) * offsetDistance;
+}
+
+aa::vec3 OffsetSurface::Du(float u, float v)
+{
+	u = adjustParam(u, WrapU);
+	v = adjustParam(v, WrapV);
+
+	if (WrapU)
+	{
+		float uPlus = adjustParam(u + derivativeStep, true);
+		float uMinus = adjustParam(u - derivativeStep, true);
+		return (Evaluate(uPlus, v) - Evaluate(uMinus, v)) / (2.0f * derivativeStep);
+	}
+
+	float uPlus = std::min(1.0f, u + derivativeStep);
+	float uMinus = std::max(0.0f, u - derivativeStep);
+	float delta = uPlus - uMinus;
+	if (delta < 1e-8f)
+		return aa::vec3(0.0f, 0.0f, 0.0f);
+
+	return (Evaluate(uPlus, v) - Evaluate(uMinus, v)) / delta;
+}
+
+aa::vec3 OffsetSurface::Dv(float u, float v)
+{
+	u = adjustParam(u, WrapU);
+	v = adjustParam(v, WrapV);
+
+	if (WrapV)
+	{
+		float vPlus = adjustParam(v + derivativeStep, true);
+		float vMinus = adjustParam(v - derivativeStep, true);
+		return (Evaluate(u, vPlus) - Evaluate(u, vMinus)) / (2.0f * derivativeStep);
+	}
+
+	float vPlus = std::min(1.0f, v + derivativeStep);
+	float vMinus = std::max(0.0f, v - derivativeStep);
+	float delta = vPlus - vMinus;
+	if (delta < 1e-8f)
+		return aa::vec3(0.0f, 0.0f, 0.0f);
+
+	return (Evaluate(u, vPlus) - Evaluate(u, vMinus)) / delta;
+}
+
+void OffsetSurface::setClippingTexture(unsigned int textureID)
+{
+	clippingTextureID = textureID;
+	usingClipping = true;
+}
+
+void OffsetSurface::setOffsetDistance(float _offsetDistance)
+{
+	offsetDistance = _offsetDistance;
+}
+
+float OffsetSurface::getOffsetDistance() const
+{
+	return offsetDistance;
+}
+
 // Torus class functions
 Torus::Torus(float _R, float _r, unsigned int _s1, unsigned int _s2)
 {
@@ -2507,7 +2607,7 @@ void Intersection::Mesh()
 		}
 	}*/
 	size_t counter = 0;
-	while (distance > 0.0000005f)
+	while (distance > 0.001f)
 	{
 		bestGuess = RunMonteCarlo(bestGuess, width);
 		distance = MeasureDistance2(bestGuess);
@@ -2926,6 +3026,9 @@ ParamDirection Intersection::ComputeTangent(const TwoSurfacesState& state, bool 
 	aa::vec3 N2 = aa::cross(Ts, Tt);
 
 	aa::vec3 curveTangent = cross(N1, N2);
+	float tangentLen = aa::length(curveTangent);
+	if (tangentLen > 1e-8f)
+		curveTangent /= tangentLen;
 	if (reverse || aa::dot(curveTangent, previousCurveTangent) < 0)
 		curveTangent = -curveTangent;
 	previousCurveTangent = curveTangent;
@@ -3170,9 +3273,9 @@ bool Intersection::SolveGaussNewtonStep(
 	return true;
 }
 
-#define MIN_POINT_DISTANCE 0.045f
-#define MAX_POINT_DISTANCE 0.075f
-#define AVG_POINT_DISTANCE 0.06f
+#define MIN_POINT_DISTANCE 0.75f
+#define MAX_POINT_DISTANCE 1.25f
+#define AVG_POINT_DISTANCE 1.0f
 std::vector<IntersectionPoint> Intersection::GetThePointsInOneDirection(TwoSurfacesState bestGuess, aa::vec3 previousPoint, bool reverse)
 {
 	bool skipPoint = false;
@@ -3183,7 +3286,7 @@ std::vector<IntersectionPoint> Intersection::GetThePointsInOneDirection(TwoSurfa
 	IntersectionPoint candidate;
 	float distance = 0.0f;
 	TwoSurfacesState previousPointState = bestGuess;
-	for (size_t i = 0; i < 100; i++)
+	for (size_t i = 0; i < 1000; i++)
 	{
 		ParamDirection param = ComputeTangent(bestGuess, reverse);
 		reverse = false;
@@ -3212,7 +3315,7 @@ std::vector<IntersectionPoint> Intersection::GetThePointsInOneDirection(TwoSurfa
 			// Correct the step size
 			distance = aa::distance(candidate.point, previousPoint);
 			distance = std::max(distance, 1e-4f);
-			h *= (0.06f / distance);
+			h *= (AVG_POINT_DISTANCE / distance);
 			limit--;
 
 			// If the guess is withing the acceptable range, we can accept it and move on
@@ -3245,58 +3348,13 @@ std::vector<IntersectionPoint> Intersection::GetThePointsInOneDirection(TwoSurfa
 				// Let's check if the points are looping
 				float distanceToInitial = aa::distance(candidate.point, initialPoint);
 				increasingDistance = std::max(aa::distance(candidate.point, initialPoint), increasingDistance);
-				if (distanceToInitial < 0.07f && distanceToInitial < increasingDistance)
+				if (distanceToInitial < AVG_POINT_DISTANCE * 1.2f && distanceToInitial < increasingDistance)
 				{
 					isIntersectionLooped = true;
 					lastPoint = true;
 					skipPoint = true;
 					break;
 				}
-
-/*				float alpha = 1.0f;
-
-				auto clampAlpha = [&](float a, float b)
-					{
-						if (fabs(b) < 1e-9f)
-							return 1.0f;
-						return a / b;
-					};
-
-				if (next.u1 > 1.0f)
-					alpha = clampAlpha(1.0f - prev.u1, next.u1 - prev.u1);
-				else if (next.u1 < 0.0f)
-					alpha = clampAlpha(-prev.u1, next.u1 - prev.u1);
-				else if (next.v1 > 1.0f)
-					alpha = clampAlpha(1.0f - prev.v1, next.v1 - prev.v1);
-				else if (next.v1 < 0.0f)
-					alpha = clampAlpha(-prev.v1, next.v1 - prev.v1);
-				else if (next.u2 > 1.0f)
-					alpha = clampAlpha(1.0f - prev.u2, next.u2 - prev.u2);
-				else if (next.u2 < 0.0f)
-					alpha = clampAlpha(-prev.u2, next.u2 - prev.u2);
-				else if (next.v2 > 1.0f)
-					alpha = clampAlpha(1.0f - prev.v2, next.v2 - prev.v2);
-				else if (next.v2 < 0.0f)
-					alpha = clampAlpha(-prev.v2, next.v2 - prev.v2);
-				if (alpha != 1.0f)
-					lastPoint = true;
-
-				if (lastPoint)
-				{
-					newState.u1 = prev.u1 + alpha * (next.u1 - prev.u1);
-					newState.v1 = prev.v1 + alpha * (next.v1 - prev.v1);
-					newState.u2 = prev.u2 + alpha * (next.u2 - prev.u2);
-					newState.v2 = prev.v2 + alpha * (next.v2 - prev.v2);
-				}
-
-				// Newton correction
-				bestGuess = NewtonCorrect(newState, param);
-				candidate.point = firstSurface->Evaluate(bestGuess.u1, bestGuess.v1);
-				candidate.u1 = bestGuess.u1;
-				candidate.v1 = bestGuess.v1;
-				candidate.u2 = bestGuess.u2;
-				candidate.v2 = bestGuess.v2;
-				break;*/
 			}
 		} while ((distance < MIN_POINT_DISTANCE || distance > MAX_POINT_DISTANCE) && limit > 0);
 		
