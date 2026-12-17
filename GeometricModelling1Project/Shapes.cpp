@@ -387,9 +387,14 @@ void Point::InvalidateDependentShapes()
 
 // OffsetSurface class functions
 
-OffsetSurface::OffsetSurface(ISurface& _baseSurface, float _offsetDistance, float _derivativeStep)
+OffsetSurface::OffsetSurface(
+	ISurface& _baseSurface,
+	float _offsetDistance,
+	ToolType _toolType,
+	float _derivativeStep)
 	: baseSurface(_baseSurface),
 	offsetDistance(_offsetDistance),
+	toolType(_toolType),
 	derivativeStep(_derivativeStep)
 {
 	WrapU = baseSurface.WrapU;
@@ -419,12 +424,30 @@ aa::vec3 OffsetSurface::Normal(float u, float v)
 	return n / len;
 }
 
+aa::vec3 OffsetSurface::OffsetDirection(float u, float v)
+{
+	aa::vec3 n = Normal(u, v);
+
+	if (toolType == ToolType::FLAT)
+	{
+		// Project normal onto the XZ plane and renormalize so sloped walls
+		// still get the full horizontal offsetDistance.
+		n.y = 0.0f;
+		float lenXZ = aa::length(n);
+		if (lenXZ < 1e-8f)
+			return aa::vec3(0.0f, 0.0f, 0.0f);
+		return n / lenXZ;
+	}
+
+	return n; // SPHERICAL: full 3D unit normal
+}
+
 aa::vec3 OffsetSurface::Evaluate(float u, float v)
 {
 	u = adjustParam(u, WrapU);
 	v = adjustParam(v, WrapV);
 
-	return baseSurface.Evaluate(u, v) + Normal(u, v) * offsetDistance;
+	return baseSurface.Evaluate(u, v) + OffsetDirection(u, v) * offsetDistance;
 }
 
 aa::vec3 OffsetSurface::Du(float u, float v)
@@ -483,6 +506,16 @@ void OffsetSurface::setOffsetDistance(float _offsetDistance)
 float OffsetSurface::getOffsetDistance() const
 {
 	return offsetDistance;
+}
+
+void OffsetSurface::setToolType(ToolType _toolType)
+{
+	toolType = _toolType;
+}
+
+OffsetSurface::ToolType OffsetSurface::getToolType() const
+{
+	return toolType;
 }
 
 // Torus class functions

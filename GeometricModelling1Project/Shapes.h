@@ -110,7 +110,17 @@ public:
 class OffsetSurface : public ISurface
 {
 public:
-	OffsetSurface(ISurface& _baseSurface, float _offsetDistance, float _derivativeStep = 1e-4f);
+	enum class ToolType
+	{
+		SPHERICAL,
+		FLAT
+	};
+
+	OffsetSurface(
+		ISurface& _baseSurface,
+		float _offsetDistance,
+		ToolType _toolType = ToolType::SPHERICAL,
+		float _derivativeStep = 1e-4f);
 	virtual ~OffsetSurface() = default;
 
 	// ISurface interface
@@ -122,11 +132,15 @@ public:
 	// Offset controls
 	void setOffsetDistance(float _offsetDistance);
 	float getOffsetDistance() const;
+	void setToolType(ToolType _toolType);
+	ToolType getToolType() const;
 	aa::vec3 Normal(float u, float v);
+	aa::vec3 OffsetDirection(float u, float v);
 
 private:
 	ISurface& baseSurface;
 	float offsetDistance; // Signed: negate to flip offset direction if cross(Du, Dv) points inward
+	ToolType toolType;
 	float derivativeStep; // Step h for finite-difference Du / Dv
 
 	float adjustParam(float t, bool wrap) const;

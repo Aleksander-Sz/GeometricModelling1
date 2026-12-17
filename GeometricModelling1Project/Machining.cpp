@@ -760,7 +760,7 @@ void PathCreator::FlatBitMachining(std::vector<int>& shapes, float height, float
 	BezierSurface baseSurface = BezierSurface(aa::vec3(0.0f, height, 0.0f), 1, 1, sizeX, sizeZ, false, false);
 	for (size_t i = 0; i < surfaces.size(); i++)
 	{
-		OffsetSurface offsetSurface = OffsetSurface(*surfaces[i], toolDiameter * 0.5f);
+		OffsetSurface offsetSurface = OffsetSurface(*surfaces[i], -toolDiameter * 0.5f, OffsetSurface::ToolType::FLAT);
 		Intersection intersection = Intersection(&baseSurface, &offsetSurface);
 		std::vector<int> lineIDs = intersection.ConvertToCurve();
 		shapes.push_back(lineIDs[lineIDs.size()-1]);
