@@ -619,7 +619,7 @@ void PathCreator::RoughMachining(std::vector<float>& heightMap)
 		}
 		if (i == 0)
 		{
-			startY = 15.0f - clearance; // Lower the tool for the next layer
+			startY = 15.0f + clearance; // Lower the tool for the next layer
 			commands.push_back(GCommand(CommandType::G01, position.x, safeY, position.z)); // move to safe height
 			position.x = startX;
 			position.y = startY;
@@ -758,33 +758,229 @@ void PathCreator::FlatBitMachining(std::vector<int>& shapes, float height, float
 			surfaceMap[surface->getName()] = surface;
 	}
 	BezierSurface baseSurface = BezierSurface(aa::vec3(0.0f, height, 0.0f), 1, 1, sizeX, sizeZ, false, false);
-	PerimeterSegment intersectionPoints[] = {
+	PerimeterSegment segments[] = {
 		{ "HullSide", aa::vec3(0.0f, height, 31.0f) },
 		{ "Stern", aa::vec3(59.7f, height, 7.8f) },
-		{ "Deck", aa::vec3(54.7f, height, -5.8f) }, // Deck - back
+		{ "Deck", aa::vec3(54.7f, height, -5.0f) }, // Deck - back
 		{ "BridgeBack", aa::vec3(53.1f, height, -7.0f) },
 		{ "BridgeTop", aa::vec3(43.2f, height, -12.7f) },
 		{ "BridgeFront", aa::vec3(29.5f, height, -4.4f) },
-		{ "Deck", aa::vec3(26.4f, height, -5.8f) }, // Deck - center
+		{ "Deck", aa::vec3(26.4f, height, -5.0f) }, // Deck - center
 		{ "Mast", aa::vec3(7.9f, height, -32.8f) },
 		{ "Sail", aa::vec3(-41.1f, height, -36.8f) },
 	};
-	for (size_t i = 0; i < sizeof(intersectionPoints) / sizeof(intersectionPoints[0]); i++)
+	size_t numberOfSegments = sizeof(segments) / sizeof(segments[0]);
+	for (size_t i = 0; i < numberOfSegments; i++)
 	{
 		// First lookup the surface with the correct name
-		if (!surfaceMap.contains(intersectionPoints[i].surfaceName))
+		if (!surfaceMap.contains(segments[i].surfaceName))
 		{
-			std::cerr << "Surface not found: " << intersectionPoints[i].surfaceName << std::endl;
+			std::cerr << "Surface not found: " << segments[i].surfaceName << std::endl;
 			return;
 		}
-		ISurface* originalSurface = surfaceMap[intersectionPoints[i].surfaceName];
+		ISurface* originalSurface = surfaceMap[segments[i].surfaceName];
 		OffsetSurface offsetSurface = OffsetSurface(*originalSurface, toolDiameter * 0.5f, OffsetSurface::ToolType::FLAT);
-		Intersection intersection = Intersection(&baseSurface, &offsetSurface, intersectionPoints[i].intersectionPoint);
-		std::vector<int> lineIDs = intersection.ConvertToCurve();
-		int lineID = lineIDs[lineIDs.size() - 1];
-		ShapeTable::GetShapeByID(lineID)->setName("Machining line " + originalSurface->getName());
-		shapes.push_back(lineID);
+		Intersection intersection = Intersection(&baseSurface, &offsetSurface, segments[i].intersectionPoint);
+		// This is temporary, as a preview:
+			std::vector<int> lineIDs = intersection.ConvertToCurve();
+			int lineID = lineIDs[lineIDs.size() - 1];
+			ShapeTable::GetShapeByID(lineID)->setName("Machining line " + originalSurface->getName());
+			shapes.push_back(lineID);
+		// Now let's save the line points
+		segments[i].line = intersection.getPoints();
 	}
+	// Now let's orient the lines
+	for (size_t i = 0; i < numberOfSegments; i++)
+	{
+		size_t prevIndex = (i == 0) ? numberOfSegments - 1 : i - 1;
+		size_t nextIndex = (i + 1) % numberOfSegments;
+		float forwardScore = aa::distance(segments[i].line.front(), segments[prevIndex].intersectionPoint);// + aa::distance(segments[i].line.back(), segments[nextIndex].intersectionPoint);
+		float reverseScore = aa::distance(segments[i].line.back(), segments[prevIndex].intersectionPoint);// +aa::distance(segments[i].line.front(), segments[nextIndex].intersectionPoint);
+		if (reverseScore < forwardScore)
+		{
+			std::reverse(segments[i].line.begin(), segments[i].line.end());
+		}
+	}
+	// Let's look for line intersections
+	for (size_t i = 0; i < numberOfSegments; i++)
+	{
+		size_t nextIndex = (i + 1) % numberOfSegments;
+		std::vector<aa::vec3>& A = segments[i].line;
+		std::vector<aa::vec3>& B = segments[nextIndex].line;
+		bool found = false;
+		float bestScore = std::numeric_limits<float>::max();
+		size_t bestI = 0, bestJ = 0;
+		aa::vec3 bestHit;
+		for (size_t l = 0; l + 1 < A.size(); l++)
+		{
+			for (size_t j = 0; j + 1 < B.size(); j++)
+			{
+				aa::vec3 hit;
+				if (SegmentsIntersectXZ(A[l], A[l + 1], B[j], B[j + 1], hit))
+				{
+					float score = aa::distance(hit, segments[i].intersectionPoint) + aa::distance(hit, segments[nextIndex].intersectionPoint);
+					if (score < bestScore)
+					{
+						bestScore = score;
+						bestI = l;
+						bestJ = j;
+						bestHit = hit;
+						found = true;
+					}
+				}
+			}
+		}
+		if (found)
+		{
+			// Trim the lines to the intersection point
+			segments[i].line.resize(bestI + 1);
+			segments[i].line.push_back(bestHit);
+			segments[nextIndex].line.erase(segments[nextIndex].line.begin(), segments[nextIndex].line.begin() + bestJ + 1);
+			segments[nextIndex].line.insert(segments[nextIndex].line.begin(), bestHit);
+
+		}
+		else
+		{
+			std::cout << "No intersection found between segments " << segments[i].surfaceName << " and " << segments[nextIndex].surfaceName << std::endl;
+		}
+	}
+	commands.clear();
+	// Preparing for the zig-zag machining pattern
+	// The pattern will start at x = -75, y = height, z = -75 and continue creating lines along the X axis until x = 75, every 8 mm along the Z axis
+	// How many lines do we need? (some of them will be two lines on either side)
+	float lineSpacing = 0.8f * toolDiameter; // 80% of the tool diameter
+	size_t numberOfZLines = sizeX / lineSpacing;
+	std::vector<float> topPerimeterZ(numberOfZLines, -1000.0f);
+	std::vector<float> bottomPerimeterZ(numberOfZLines, 1000.0f);
+
+	// Helper: records where edge (p1 -> p2) crosses each zig-zag line's X coordinate
+	auto updatePerimeterBounds = [&](const aa::vec3& p1, const aa::vec3& p2)
+		{
+			for (size_t k = 0; k < numberOfZLines; k++)
+			{
+				float lineX = offset.x + k * lineSpacing; // X position of zig-zag line k
+				if ((p1.x <= lineX && p2.x > lineX) || (p2.x <= lineX && p1.x > lineX))
+				{
+					float t = (lineX - p1.x) / (p2.x - p1.x);
+					float hitZ = p1.z + t * (p2.z - p1.z);
+					// topPerimeterZ starts at -1000 -> stores max Z (+Z side)
+					// bottomPerimeterZ starts at +1000 -> stores min Z (-Z side)
+					topPerimeterZ[k] = std::max(topPerimeterZ[k], hitZ);
+					bottomPerimeterZ[k] = std::min(bottomPerimeterZ[k], hitZ);
+				}
+			}
+		};
+
+	// Preparing the perimeter GCODE commands
+	aa::vec3 sailCatcher = aa::vec3(-52.3f, height, -20.4f);
+	aa::vec3 previousPoint = aa::vec3(1000.0f, 1000.0f, 1000.0f);
+	for (size_t i = 0; i < numberOfSegments; i++)
+	{
+		auto& A = segments[i].line;
+		for (size_t j = 0; j < A.size(); j++)
+		{
+			aa::vec3 point = A[j];
+			if(aa::distance(point, previousPoint) > 0.01f)
+			{
+				if (!commands.empty())
+					updatePerimeterBounds(previousPoint, point);
+				commands.push_back(GCommand(CommandType::G01, point.x, height, point.z));
+				previousPoint = point;
+			}
+			if (distance(sailCatcher, point) < 1.0f)
+			{
+				A.resize(j + 1);
+				break; // Stop machining when we reach the sail catcher point
+			}
+		}
+		// If there is a gap to the next segment, bridge it by extending both end tangents
+		const auto& B = segments[(i + 1) % numberOfSegments].line;
+		if (A.size() >= 2 && B.size() >= 2 && aa::distance(A.back(), B.front()) > 0.5f)
+		{
+			aa::vec3 corner;
+			if (ExtendLinesIntersectXZ(A[A.size() - 2], A.back(), B[0], B[1], corner))
+			{
+				if (!commands.empty())
+					updatePerimeterBounds(previousPoint, corner);
+				commands.push_back(GCommand(CommandType::G01, corner.x, height, corner.z));
+				previousPoint = corner;
+			}
+		}
+	}
+	aa::vec3 firstPoint = segments[0].line.front(); // first (and last point of the path), closes it
+	if (!commands.empty())
+		updatePerimeterBounds(previousPoint, firstPoint);
+	commands.push_back(GCommand(CommandType::G01, firstPoint.x, height, firstPoint.z));
+}
+// 2D cross product in XZ
+float PathCreator::crossXZ(const aa::vec3& a, const aa::vec3& b)
+{
+	return a.x * b.z - a.z * b.x;
+}
+// Returns true if segment (p1->p2) intersects (q1->q2) in XZ, writing the intersection to outHit
+bool PathCreator::SegmentsIntersectXZ(
+	const aa::vec3& p1, const aa::vec3& p2,
+	const aa::vec3& q1, const aa::vec3& q2,
+	aa::vec3& outHit)
+{
+	// Fast AABB reject (skips ~99% of pairs in 4 comparisons)
+	if (std::max(p1.x, p2.x) < std::min(q1.x, q2.x) ||
+		std::max(q1.x, q2.x) < std::min(p1.x, p2.x) ||
+		std::max(p1.z, p2.z) < std::min(q1.z, q2.z) ||
+		std::max(q1.z, q2.z) < std::min(p1.z, p2.z))
+		return false;
+	aa::vec3 r = p2 - p1;
+	aa::vec3 s = q2 - q1;
+	float denom = crossXZ(r, s);
+	if (std::fabs(denom) < 1e-8f)
+		return false; // parallel / collinear
+	aa::vec3 qp = q1 - p1;
+	float t = crossXZ(qp, s) / denom;
+	float u = crossXZ(qp, r) / denom;
+	if (t >= 0.0f && t <= 1.0f && u >= 0.0f && u <= 1.0f)
+	{
+		outHit = p1 + r * t;
+		return true;
+	}
+	return false;
+}
+
+// Extends ray A forward (aPrev -> aEnd) and ray B backward (bNext -> bStart) in XZ.
+// Returns true if they meet forward within maxExtension mm.
+bool PathCreator::ExtendLinesIntersectXZ(
+	const aa::vec3& aPrev, const aa::vec3& aEnd,
+	const aa::vec3& bStart, const aa::vec3& bNext,
+	aa::vec3& outHit, float maxExtension)
+{
+	aa::vec3 dA = aEnd - aPrev;
+	dA.y = 0.0f;
+	float lenA = aa::length(dA);
+
+	aa::vec3 dB = bStart - bNext; // pointing backward out of B's start
+	dB.y = 0.0f;
+	float lenB = aa::length(dB);
+
+	if (lenA < 1e-6f || lenB < 1e-6f)
+		return false;
+
+	dA /= lenA; // unit vectors so t and u are directly in mm
+	dB /= lenB;
+
+	float denom = crossXZ(dA, dB);
+	if (std::fabs(denom) < 1e-4f)
+		return false; // nearly parallel
+
+	aa::vec3 diff = bStart - aEnd;
+	float t = crossXZ(diff, dB) / denom;
+	float u = crossXZ(diff, dA) / denom;
+
+	if (t > 0.0f && u > 0.0f && t <= maxExtension && u <= maxExtension)
+	{
+		outHit = aEnd + dA * t;
+		outHit.y = aEnd.y;
+		return true;
+	}
+	return false;
 }
 
 void PathCreator::NewMaterial(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset)

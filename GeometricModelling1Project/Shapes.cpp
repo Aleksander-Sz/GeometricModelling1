@@ -2958,6 +2958,11 @@ std::vector<int> Intersection::ConvertToCurve()
 	return pointIDs;
 }
 
+std::vector<aa::vec3> Intersection::getPoints()
+{
+	return linePoints;
+}
+
 float Intersection::MeasureDistance2(TwoSurfacesState state)
 {
 	if (firstSurface == secondSurface)

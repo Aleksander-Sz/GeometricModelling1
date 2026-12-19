@@ -439,6 +439,7 @@ public:
 	void Draw() override;
 	void setTessellationShader(Shader& _shader);
 	std::vector<int> ConvertToCurve();
+	std::vector<aa::vec3> getPoints();
 	bool displayPoints = true;
 private:
 	ISurface* firstSurface;

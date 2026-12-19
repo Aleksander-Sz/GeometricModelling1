@@ -79,6 +79,7 @@ struct PerimeterSegment
 {
 	std::string surfaceName;
 	aa::vec3 intersectionPoint;
+	std::vector<aa::vec3> line;
 };
 
 class PathCreator
@@ -101,6 +102,10 @@ private:
 	float sizeX = 150.0f, sizeZ = 150.0f;
 	aa::vec3 offset = aa::vec3(-75.0f, 0.0f, -75.0f);
 	float maxDescentRate = 3.0f; // Maximum descent rate in mm per mm of horizontal travel.
+	float crossXZ(const aa::vec3& a, const aa::vec3& b);
+	bool SegmentsIntersectXZ(const aa::vec3& p1, const aa::vec3& p2, const aa::vec3& q1, const aa::vec3& q2, aa::vec3& outHit);
+	bool ExtendLinesIntersectXZ(const aa::vec3& aPrev, const aa::vec3& aEnd,
+		const aa::vec3& bStart, const aa::vec3& bNext, aa::vec3& outHit, float maxExtension = 30.0f);
 };
 
 class Machining
