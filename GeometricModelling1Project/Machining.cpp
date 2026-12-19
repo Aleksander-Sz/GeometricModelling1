@@ -849,7 +849,7 @@ void PathCreator::FlatBitMachining(std::vector<int>& shapes, float height, float
 	// The pattern will start at x = -75, y = height, z = -75 and continue creating lines along the X axis until x = 75, every 8 mm along the Z axis
 	// How many lines do we need? (some of them will be two lines on either side)
 	float lineSpacing = 0.8f * toolDiameter; // 80% of the tool diameter
-	size_t numberOfZLines = sizeX / lineSpacing;
+	size_t numberOfZLines = sizeX / lineSpacing + 2;
 	std::vector<float> topPerimeterZ(numberOfZLines, -1000.0f);
 	std::vector<float> bottomPerimeterZ(numberOfZLines, 1000.0f);
 
@@ -865,15 +865,26 @@ void PathCreator::FlatBitMachining(std::vector<int>& shapes, float height, float
 					float hitZ = p1.z + t * (p2.z - p1.z);
 					// topPerimeterZ starts at -1000 -> stores max Z (+Z side)
 					// bottomPerimeterZ starts at +1000 -> stores min Z (-Z side)
-					topPerimeterZ[k] = std::max(topPerimeterZ[k], hitZ);
-					bottomPerimeterZ[k] = std::min(bottomPerimeterZ[k], hitZ);
+					topPerimeterZ[k] = std::max(topPerimeterZ[k], hitZ + 1.5f);
+					bottomPerimeterZ[k] = std::min(bottomPerimeterZ[k], hitZ - 1.5f);
 				}
 			}
 		};
 
 	// Preparing the perimeter GCODE commands
+	float margin = toolDiameter / 2.0f + 1.0f; // Extra margin around the material for toolpaths
+	float startX = offset.x - margin;
+	float startZ = 0.0f;
+	float endX = offset.x + sizeX + margin;
+	float endZ = offset.z + sizeZ + margin;
+
+	float safeY = 60.0f;
+	commands.push_back(GCommand(CommandType::G01, 0.0f, safeY, 0.0f));
+	commands.push_back(GCommand(CommandType::G01, startX - 12.0f, safeY, startZ));
+	commands.push_back(GCommand(CommandType::G01, startX - 12.0f, height, startZ));
 	aa::vec3 sailCatcher = aa::vec3(-52.3f, height, -20.4f);
 	aa::vec3 previousPoint = aa::vec3(1000.0f, 1000.0f, 1000.0f);
+	bool hasPreviousPoint = false;	
 	for (size_t i = 0; i < numberOfSegments; i++)
 	{
 		auto& A = segments[i].line;
@@ -882,8 +893,11 @@ void PathCreator::FlatBitMachining(std::vector<int>& shapes, float height, float
 			aa::vec3 point = A[j];
 			if(aa::distance(point, previousPoint) > 0.01f)
 			{
-				if (!commands.empty())
+				if (hasPreviousPoint)
+				{
 					updatePerimeterBounds(previousPoint, point);
+				}
+				hasPreviousPoint = true;
 				commands.push_back(GCommand(CommandType::G01, point.x, height, point.z));
 				previousPoint = point;
 			}
@@ -911,6 +925,36 @@ void PathCreator::FlatBitMachining(std::vector<int>& shapes, float height, float
 	if (!commands.empty())
 		updatePerimeterBounds(previousPoint, firstPoint);
 	commands.push_back(GCommand(CommandType::G01, firstPoint.x, height, firstPoint.z));
+
+	// Now flatten the base with a zig-zag pattern
+	startX = offset.x;
+	startZ = offset.z - toolDiameter / 2.0f - margin;
+	commands.push_back(GCommand(CommandType::G01, firstPoint.x, safeY, firstPoint.z));
+	commands.push_back(GCommand(CommandType::G01, startX, safeY, startZ));
+	commands.push_back(GCommand(CommandType::G01, startX, height, startZ));
+	for (size_t i = 0; i < numberOfZLines-1; i+=2)
+	{
+		// First move to the bottom perimeter line
+		commands.push_back(GCommand(CommandType::G01, offset.x + i * lineSpacing, height, bottomPerimeterZ[i]));
+		// Move to the next line along the bottom perimeter
+		commands.push_back(GCommand(CommandType::G01, offset.x + (i + 1) * lineSpacing, height, bottomPerimeterZ[i + 1]));
+		// Now move to the bottom of the material
+		commands.push_back(GCommand(CommandType::G01, offset.x + (i + 1) * lineSpacing, height, startZ));
+		// Move to the next line along the bottom of the material
+		commands.push_back(GCommand(CommandType::G01, offset.x + (i + 2) * lineSpacing, height, startZ));
+	}
+	startZ = offset.z + sizeZ + toolDiameter / 2.0f + margin;
+	for (size_t i = numberOfZLines - 1; i > 1; i -= 2)
+	{
+		// First move to the top perimeter line
+		commands.push_back(GCommand(CommandType::G01, offset.x + i * lineSpacing, height, topPerimeterZ[i]));
+		// Move to the next line along the top perimeter
+		commands.push_back(GCommand(CommandType::G01, offset.x + (i - 1) * lineSpacing, height, topPerimeterZ[i - 1]));
+		// Now move to the top of the material
+		commands.push_back(GCommand(CommandType::G01, offset.x + (i - 1) * lineSpacing, height, startZ));
+		// Move to the next line along the top of the material
+		commands.push_back(GCommand(CommandType::G01, offset.x + (i - 2) * lineSpacing, height, startZ));
+	}
 }
 // 2D cross product in XZ
 float PathCreator::crossXZ(const aa::vec3& a, const aa::vec3& b)
