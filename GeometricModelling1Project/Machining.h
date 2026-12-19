@@ -75,6 +75,12 @@ private:
 	bool finishNow = false;
 };
 
+struct PerimeterSegment
+{
+	std::string surfaceName;
+	aa::vec3 intersectionPoint;
+};
+
 class PathCreator
 {
 public:

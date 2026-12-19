@@ -426,6 +426,7 @@ class Intersection : public Meshable
 {
 public:
 	Intersection(ISurface* first, ISurface* second, Camera* _camera = nullptr, aa::vec2 _cursorPos = aa::vec2(0.0f, 0.0f));
+	Intersection(ISurface* first, ISurface* second, aa::vec3 _initialPoint);
 	~Intersection();
 	void Mesh() override;
 	void PrintImGuiOptions() override;
@@ -443,6 +444,7 @@ private:
 	ISurface* firstSurface;
 	ISurface* secondSurface;
 	float MeasureDistance2(TwoSurfacesState state);
+	aa::vec2 FindClosestUV(ISurface* surface, const aa::vec3& target);
 	TwoSurfacesState RunMonteCarlo(TwoSurfacesState state, float width);
 	ParamDirection ComputeTangent(const TwoSurfacesState& state, bool reverse);
 	ParamDirection2D SolveSurfaceTangent(const aa::vec3& Su, const aa::vec3& Sv, const aa::vec3& curveTangent);
@@ -470,8 +472,10 @@ private:
 	void DrawLine(std::vector<uint8_t>& mask, float x0f, float y0f, float x1f, float y1f);
 	bool isIntersectionLooped = false;
 	bool trackCursor = false;
-	Camera* camera;
+	Camera* camera = nullptr;
 	aa::vec2 cursorPos;
+	bool initial3DPointSelected = false;
+	aa::vec3 initial3DPoint;
 };
 
 class DerivativePreview : public Meshable // For debug purposes only

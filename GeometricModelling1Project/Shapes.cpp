@@ -2474,6 +2474,19 @@ Intersection::Intersection(ISurface* first, ISurface* second, Camera* _camera, a
 	Mesh();
 }
 
+Intersection::Intersection(ISurface* first, ISurface* second, aa::vec3 _initialPoint)
+{
+	firstSurface = first;
+	secondSurface = second;
+	shapeName = "Intersection Curve";
+	initial3DPointSelected = true;
+	initial3DPoint = _initialPoint;
+	glGenVertexArrays(1, &VAO);
+	glGenBuffers(1, &VBO);
+	glGenBuffers(1, &EBO);
+	Mesh();
+}
+
 Intersection::~Intersection()
 {
 	delete curve;
@@ -2632,31 +2645,46 @@ void Intersection::Mesh()
 	bestGuess.u2 = 0.5f;
 	bestGuess.v2 = 0.5f;
 	float width = 0.5f;
-	// Cursor approximation for initial guess
-	/*if (trackCursor)
+
+	if (initial3DPointSelected)
 	{
-		float minDistance = std::numeric_limits<float>::max();
-		for (size_t i = 0; i < 10; i++)
+		aa::vec2 uv1 = FindClosestUV(firstSurface, initial3DPoint);
+		aa::vec2 uv2 = FindClosestUV(secondSurface, initial3DPoint);
+		bestGuess.u1 = uv1.x;
+		bestGuess.v1 = uv1.y;
+		bestGuess.u2 = uv2.x;
+		bestGuess.v2 = uv2.y;
+		// Snap onto the exact intersection using your existing NewtonCorrect
+		previousCurveTangent = aa::vec3(0.0f);
+		for (int iter = 0; iter < 3; iter++)
 		{
-			for (size_t j = 0; j < 10; j++)
-			{
-				
-			}
+			ParamDirection dir = ComputeTangent(bestGuess, false);
+			bestGuess = NewtonCorrect(bestGuess, dir);
 		}
-	}*/
-	size_t counter = 0;
-	while (distance > 0.001f)
-	{
-		bestGuess = RunMonteCarlo(bestGuess, width);
-		distance = MeasureDistance2(bestGuess);
-		width /= 2.0f;
-		counter++;
-		if (counter > 20) // some limit for Monte Carlo iterations
+		previousCurveTangent = aa::vec3(0.0f); // clean state before marching
+		if (MeasureDistance2(bestGuess) > 0.01f)
 		{
 			markedForDeletion = true;
 			return;
 		}
 	}
+	else
+	{
+		size_t counter = 0;
+		while (distance > 0.001f)
+		{
+			bestGuess = RunMonteCarlo(bestGuess, width);
+			distance = MeasureDistance2(bestGuess);
+			width /= 2.0f;
+			counter++;
+			if (counter > 20) // some limit for Monte Carlo iterations
+			{
+				markedForDeletion = true;
+				return;
+			}
+		}
+	}
+	
 	// We have the initial guess
 	aa::vec3 point1 = bestGuess.first->Evaluate(bestGuess.u1, bestGuess.v1);
 	aa::vec3 point2 = bestGuess.second->Evaluate(bestGuess.u2, bestGuess.v2);
@@ -2942,6 +2970,56 @@ float Intersection::MeasureDistance2(TwoSurfacesState state)
 	return aa::distance_2(point1, point2);
 }
 
+aa::vec2 Intersection::FindClosestUV(ISurface* surface, const aa::vec3& target)
+{
+	float bestU = 0.5f, bestV = 0.5f;
+	float bestDist2 = std::numeric_limits<float>::max();
+
+	// 1. Coarse 20x20 grid over [0, 1] x [0, 1]
+	const int gridN = 20;
+	for (int i = 0; i <= gridN; i++)
+	{
+		float u = static_cast<float>(i) / gridN;
+		for (int j = 0; j <= gridN; j++)
+		{
+			float v = static_cast<float>(j) / gridN;
+			float d2 = aa::distance_2(surface->Evaluate(u, v), target);
+			if (d2 < bestDist2)
+			{
+				bestDist2 = d2;
+				bestU = u;
+				bestV = v;
+			}
+		}
+	}
+
+	// 2. Local 5x5 refinement around (bestU, bestV)
+	float radius = 1.0f / gridN;
+	for (int iter = 0; iter < 5; iter++)
+	{
+		float centerU = bestU;
+		float centerV = bestV;
+		for (int i = -2; i <= 2; i++)
+		{
+			float u = std::clamp(centerU + i * radius * 0.5f, 0.0f, 1.0f);
+			for (int j = -2; j <= 2; j++)
+			{
+				float v = std::clamp(centerV + j * radius * 0.5f, 0.0f, 1.0f);
+				float d2 = aa::distance_2(surface->Evaluate(u, v), target);
+				if (d2 < bestDist2)
+				{
+					bestDist2 = d2;
+					bestU = u;
+					bestV = v;
+				}
+			}
+		}
+		radius *= 0.5f;
+	}
+
+	return aa::vec2(bestU, bestV);
+}
+
 void swap(float& u1, float& v1, float& u2, float& v2)
 {
 	float temp = u1;
@@ -2971,7 +3049,7 @@ TwoSurfacesState Intersection::RunMonteCarlo(TwoSurfacesState state, float width
 	TwoSurfacesState newGuess = bestGuess;
 	Cursor cursor = Cursor::getInstance();
 	//float lambda = 0.4f;
-	float minSurfaceDistance = std::numeric_limits<float>::max();
+	float minSurfaceDistance = MeasureDistance2(state);
 	float minCursorDistance2 = std::numeric_limits<float>::max();
 	bool foundCandidateNearCursor = false;
 	float cursorRadius = 25.0f; // pixels
@@ -3511,12 +3589,12 @@ Cursor::Cursor(bool _isCenterOfGravity)
 
 	glBindVertexArray(VAO);
 	float vertices[] = {
-		-1.0f,  0.0f,  0.0f,
-		 1.0f,  0.0f,  0.0f,
-		 0.0f, -1.0f,  0.0f,
-		 0.0f,  1.0f,  0.0f,
-		 0.0f,  0.0f, -1.0f,
-		 0.0f,  0.0f,  1.0f
+		-10.0f,  0.0f,  0.0f,
+		 10.0f,  0.0f,  0.0f,
+		 0.0f, -10.0f,  0.0f,
+		 0.0f,  10.0f,  0.0f,
+		 0.0f,  0.0f, -10.0f,
+		 0.0f,  0.0f,  10.0f
 	};
 	glBindBuffer(GL_ARRAY_BUFFER, VBO);
 	glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
@@ -3572,9 +3650,9 @@ void Cursor::Serialize(nlohmann::json& j)
 }
 void Cursor::PrintImGuiOptions()
 {
-	if (ImGui::DragFloat3("Cursor position", aa::value_ptr(location), 0.01f, -20.0f, 20.0f, "%.3f"))
+	if (ImGui::DragFloat3("Cursor position", aa::value_ptr(location), 0.1f, -200.0f, 200.0f, "%.3f"))
 	{
-		if (aa::length(location) > 40.0f)
+		if (aa::length(location) > 400.0f)
 		{
 			location = aa::vec3(0.0f, 0.0f, 0.0f);
 		}

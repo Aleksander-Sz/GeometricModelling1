@@ -750,21 +750,39 @@ float PathCreator::SampleSafeHeightMap(
 
 void PathCreator::FlatBitMachining(std::vector<int>& shapes, float height, float sampleSpacing, float toolDiameter)
 {
-	std::vector<ISurface*> surfaces;
+	std::unordered_map<std::string, ISurface*> surfaceMap;
 	for (size_t i = 0; i < shapes.size(); i++)
 	{
 		ISurface* surface = dynamic_cast<ISurface*>(ShapeTable::GetShapeByID(shapes[i]));
 		if (surface != nullptr)
-			surfaces.push_back(surface);
+			surfaceMap[surface->getName()] = surface;
 	}
 	BezierSurface baseSurface = BezierSurface(aa::vec3(0.0f, height, 0.0f), 1, 1, sizeX, sizeZ, false, false);
-	for (size_t i = 0; i < surfaces.size(); i++)
+	PerimeterSegment intersectionPoints[] = {
+		{ "HullSide", aa::vec3(0.0f, height, 31.0f) },
+		{ "Stern", aa::vec3(59.7f, height, 7.8f) },
+		{ "Deck", aa::vec3(54.7f, height, -5.8f) }, // Deck - back
+		{ "BridgeBack", aa::vec3(53.1f, height, -7.0f) },
+		{ "BridgeTop", aa::vec3(43.2f, height, -12.7f) },
+		{ "BridgeFront", aa::vec3(29.5f, height, -4.4f) },
+		{ "Deck", aa::vec3(26.4f, height, -5.8f) }, // Deck - center
+		{ "Mast", aa::vec3(7.9f, height, -32.8f) },
+		{ "Sail", aa::vec3(-41.1f, height, -36.8f) },
+	};
+	for (size_t i = 0; i < sizeof(intersectionPoints) / sizeof(intersectionPoints[0]); i++)
 	{
-		OffsetSurface offsetSurface = OffsetSurface(*surfaces[i], toolDiameter * 0.5f, OffsetSurface::ToolType::FLAT);
-		Intersection intersection = Intersection(&baseSurface, &offsetSurface);
+		// First lookup the surface with the correct name
+		if (!surfaceMap.contains(intersectionPoints[i].surfaceName))
+		{
+			std::cerr << "Surface not found: " << intersectionPoints[i].surfaceName << std::endl;
+			return;
+		}
+		ISurface* originalSurface = surfaceMap[intersectionPoints[i].surfaceName];
+		OffsetSurface offsetSurface = OffsetSurface(*originalSurface, toolDiameter * 0.5f, OffsetSurface::ToolType::FLAT);
+		Intersection intersection = Intersection(&baseSurface, &offsetSurface, intersectionPoints[i].intersectionPoint);
 		std::vector<int> lineIDs = intersection.ConvertToCurve();
 		int lineID = lineIDs[lineIDs.size() - 1];
-		ShapeTable::GetShapeByID(lineID)->setName("Machining line " + surfaces[i]->getName());
+		ShapeTable::GetShapeByID(lineID)->setName("Machining line " + originalSurface->getName());
 		shapes.push_back(lineID);
 	}
 }
