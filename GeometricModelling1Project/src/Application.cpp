@@ -836,7 +836,17 @@ int main()
 			if (ImGui::Button("Create F10 Paths"))
 			{
 				machining.Creator.FlatBitMachining(scene->shapes, 15.0f);
-				scene->shapes.push_back(ShapeTable::AddShape(new BezierSurface(aa::vec3(0.0f, 15.0f, 0.0f), 1, 1, 150.0f, 150.0f, false, false)));
+				//scene->shapes.push_back(ShapeTable::AddShape(new BezierSurface(aa::vec3(0.0f, 15.0f, 0.0f), 1, 1, 150.0f, 150.0f, false, false)));
+			}
+			if (ImGui::Button("Create K08 Paths"))
+			{
+				std::vector<float> heights = scene->RenderHeightMap(machining.Simulator.Material.sizeX, machining.Simulator.Material.sizeZ, machining.Simulator.Material.resolutionX, machining.Simulator.Material.resolutionZ, machining.Simulator.Material.offset);
+				machining.Creator.FinishMachining(scene->shapes, heights, 15.0f, 0.1f, 8.0f);
+			}
+			if (ImGui::Button("Create K01 Paths"))
+			{
+				std::vector<float> heights = scene->RenderHeightMap(machining.Simulator.Material.sizeX, machining.Simulator.Material.sizeZ, machining.Simulator.Material.resolutionX, machining.Simulator.Material.resolutionZ, machining.Simulator.Material.offset);
+				machining.Creator.FinishMachining(scene->shapes, heights, 15.0f, 0.1f, 1.0f);
 			}
 			static char gcodeSavePathBuffer[256] = "GCode/test.k16";
 			ImGui::InputText("Gcode Path##2", gcodeSavePathBuffer, IM_ARRAYSIZE(gcodeSavePathBuffer));

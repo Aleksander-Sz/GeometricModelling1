@@ -690,9 +690,9 @@ float PathCreator::SampleSafeHeightMap(
 	float x,
 	float z,
 	float startY,
-	float clearance) const
+	float clearance,
+	float toolRadius) const
 {
-	constexpr float toolRadius = 8.0f; // 16 mm diameter
 	if (resolutionX == 0 || resolutionZ == 0)
 		throw std::invalid_argument("Height map resolution must be positive.");
 	if (sizeX <= 0.0f || sizeZ <= 0.0f)
@@ -932,29 +932,170 @@ void PathCreator::FlatBitMachining(std::vector<int>& shapes, float height, float
 	commands.push_back(GCommand(CommandType::G01, firstPoint.x, safeY, firstPoint.z));
 	commands.push_back(GCommand(CommandType::G01, startX, safeY, startZ));
 	commands.push_back(GCommand(CommandType::G01, startX, height, startZ));
-	for (size_t i = 0; i < numberOfZLines-1; i+=2)
+	for (size_t i = 0; i < numberOfZLines; i+=1)
 	{
+		commands.push_back(GCommand(CommandType::G01, offset.x + i * lineSpacing, height, startZ));
 		// First move to the bottom perimeter line
 		commands.push_back(GCommand(CommandType::G01, offset.x + i * lineSpacing, height, bottomPerimeterZ[i]));
 		// Move to the next line along the bottom perimeter
-		commands.push_back(GCommand(CommandType::G01, offset.x + (i + 1) * lineSpacing, height, bottomPerimeterZ[i + 1]));
+		//commands.push_back(GCommand(CommandType::G01, offset.x + (i + 1) * lineSpacing, height, bottomPerimeterZ[i + 1]));
 		// Now move to the bottom of the material
-		commands.push_back(GCommand(CommandType::G01, offset.x + (i + 1) * lineSpacing, height, startZ));
+		commands.push_back(GCommand(CommandType::G01, offset.x + i * lineSpacing, height, startZ));
 		// Move to the next line along the bottom of the material
-		commands.push_back(GCommand(CommandType::G01, offset.x + (i + 2) * lineSpacing, height, startZ));
+		//commands.push_back(GCommand(CommandType::G01, offset.x + (i + 2) * lineSpacing, height, startZ));
 	}
 	startZ = offset.z + sizeZ + toolDiameter / 2.0f + margin;
-	for (size_t i = numberOfZLines - 1; i > 1; i -= 2)
+	for (size_t i = numberOfZLines - 1; i > 0; i -= 1)
 	{
+		commands.push_back(GCommand(CommandType::G01, offset.x + i * lineSpacing, height, startZ));
 		// First move to the top perimeter line
 		commands.push_back(GCommand(CommandType::G01, offset.x + i * lineSpacing, height, topPerimeterZ[i]));
 		// Move to the next line along the top perimeter
-		commands.push_back(GCommand(CommandType::G01, offset.x + (i - 1) * lineSpacing, height, topPerimeterZ[i - 1]));
+		//commands.push_back(GCommand(CommandType::G01, offset.x + (i - 1) * lineSpacing, height, topPerimeterZ[i - 1]));
 		// Now move to the top of the material
-		commands.push_back(GCommand(CommandType::G01, offset.x + (i - 1) * lineSpacing, height, startZ));
+		commands.push_back(GCommand(CommandType::G01, offset.x + i * lineSpacing, height, startZ));
 		// Move to the next line along the top of the material
-		commands.push_back(GCommand(CommandType::G01, offset.x + (i - 2) * lineSpacing, height, startZ));
+		//commands.push_back(GCommand(CommandType::G01, offset.x + (i - 2) * lineSpacing, height, startZ));
 	}
+}
+void PathCreator::FinishMachining(std::vector<int>& shapes, const std::vector<float>& heightMap, float height, float sampleSpacing, float toolDiameter)
+{
+	std::unordered_map<std::string, ISurface*> surfaceMap;
+	for (size_t i = 0; i < shapes.size(); i++)
+	{
+		ISurface* surface = dynamic_cast<ISurface*>(ShapeTable::GetShapeByID(shapes[i]));
+		if (surface != nullptr)
+			surfaceMap[surface->getName()] = surface;
+	}
+	// Creating the offset surfaces
+	std::unordered_map<std::string, OffsetSurface*> offsetSurfacesMap;
+	for (const auto& pair : surfaceMap) {
+		std::cout << pair.first << ": " << pair.second << '\n';
+		offsetSurfacesMap[pair.first] = new OffsetSurface(*pair.second, toolDiameter * 0.5f, OffsetSurface::ToolType::SPHERICAL);
+	}
+
+	float stepOver = 0.2f * toolDiameter; // Spacing between adjacent zig-zag lines
+	float stepAlong = std::clamp(0.25f * toolDiameter, 0.5f, 1.5f); // Spacing along each line
+
+	commands.clear();
+	float toolRadius = toolDiameter * 0.5f;
+	float safeY = 60.0f;
+	float maxDirectMove = std::max(stepOver, stepAlong) * 2.5f;
+	aa::vec3 lastPos(0.0f, safeY, 0.0f);
+	bool inCut = false;
+
+	commands.push_back(GCommand(CommandType::G01, 0.0f, safeY, 0.0f));
+
+	for (const auto& pair : offsetSurfacesMap)
+	{
+		OffsetSurface* surf = pair.second;
+
+		// Estimate max physical arc length along U (holding V fixed) and along V (holding U fixed)
+		float maxLenU = 0.0f;
+		float maxLenV = 0.0f;
+		const int probeCurves = 5;
+		const int probeSteps = 10;
+
+		for (int c = 0; c < probeCurves; c++)
+		{
+			float fixedParam = static_cast<float>(c) / (probeCurves - 1);
+			float lenU = 0.0f;
+			float lenV = 0.0f;
+
+			aa::vec3 prevU = surf->Evaluate(0.0f, fixedParam);
+			aa::vec3 prevV = surf->Evaluate(fixedParam, 0.0f);
+			for (int s = 1; s <= probeSteps; s++)
+			{
+				float t = static_cast<float>(s) / probeSteps;
+				aa::vec3 curU = surf->Evaluate(t, fixedParam);
+				aa::vec3 curV = surf->Evaluate(fixedParam, t);
+				lenU += aa::distance(prevU, curU);
+				lenV += aa::distance(prevV, curV);
+				prevU = curU;
+				prevV = curV;
+			}
+			maxLenU = std::max(maxLenU, lenU);
+			maxLenV = std::max(maxLenV, lenV);
+		}
+
+		// Sweep along whichever parameter is longer (fewer turnarounds)
+		bool sweepAlongU = (maxLenU >= maxLenV);
+		float crossLen = sweepAlongU ? maxLenV : maxLenU;
+		float sweepLen = sweepAlongU ? maxLenU : maxLenV;
+
+		int numLines = std::max(2, static_cast<int>(std::ceil(crossLen / stepOver)));
+		int pointsPerLine = std::max(4, static_cast<int>(std::ceil(sweepLen / stepAlong)));
+
+		std::cout << pair.first << ": lenU=" << maxLenU << " lenV=" << maxLenV
+			<< " -> " << numLines << " lines x " << pointsPerLine << " pts\n";
+		// Always lift cleanly when switching to a new surface
+		inCut = false;
+
+		for (int line = 0; line <= numLines; line++)
+		{
+			float crossParam = static_cast<float>(line) / numLines;
+			bool reverse = (line % 2 == 1);
+
+			for (int p = 0; p <= pointsPerLine; p++)
+			{
+				float sweepParam = static_cast<float>(p) / pointsPerLine;
+				if (reverse)
+					sweepParam = 1.0f - sweepParam;
+
+				float u = sweepAlongU ? sweepParam : crossParam;
+				float v = sweepAlongU ? crossParam : sweepParam;
+
+				aa::vec3 normal = surf->Normal(u, v);
+				aa::vec3 center = surf->Evaluate(u, v);
+				// OffsetSurface gives the ball CENTER; G-code/simulator expects the ball TIP
+				aa::vec3 tip(center.x, center.y - toolRadius, center.z);
+
+				// Keep only upward-facing points above the base plane
+				// (Later in Stage 2, surface-vs-surface trimming will plug in right here)
+				bool valid = (normal.y >= -0.02f) && (tip.y >= height);
+				// Check against the heightmap so we don't gouge into neighboring surfaces.
+				// Small tolerance absorbs discrete heightmap pixel conservatism on steep walls.
+				if (valid)
+				{
+					float minSafeY = SampleSafeHeightMap(heightMap, tip.x, tip.z, height, 0.0f, toolRadius);
+					float gougeTolerance = 0.25f;
+					if (tip.y < minSafeY - gougeTolerance)
+						valid = false;
+				}
+				if (!valid)
+				{
+					inCut = false;
+					continue;
+				}
+
+				float dist = aa::distance(tip, lastPos);
+				if (!inCut || dist > maxDirectMove)
+				{
+					// Lift up from previous position, travel at safeY, then plunge
+					if (lastPos.y < safeY)
+						commands.push_back(GCommand(CommandType::G01, lastPos.x, safeY, lastPos.z));
+					commands.push_back(GCommand(CommandType::G01, tip.x, safeY, tip.z));
+					commands.push_back(GCommand(CommandType::G01, tip.x, tip.y, tip.z));
+					lastPos = tip;
+					inCut = true;
+				}
+				else if (dist > 0.01f)
+				{
+					commands.push_back(GCommand(CommandType::G01, tip.x, tip.y, tip.z));
+					lastPos = tip;
+				}
+			}
+		}
+	}
+	// Final retract back to home
+	if (lastPos.y < safeY)
+		commands.push_back(GCommand(CommandType::G01, lastPos.x, safeY, lastPos.z));
+	commands.push_back(GCommand(CommandType::G01, 0.0f, safeY, 0.0f));
+
+	// Free the OffsetSurface wrappers created at the start
+	for (const auto& pair : offsetSurfacesMap)
+		delete pair.second;
+
 }
 // 2D cross product in XZ
 float PathCreator::crossXZ(const aa::vec3& a, const aa::vec3& b)

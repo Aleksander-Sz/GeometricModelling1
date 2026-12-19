@@ -91,8 +91,9 @@ public:
 		float startX, float endX, float z, float startY,
 		float clearance, float sampleSpacing, const std::vector<float>& heightMap);
 	float SampleSafeHeightMap(
-		const std::vector<float>& heightMap, float x, float z, float startY, float clearance) const;
+		const std::vector<float>& heightMap, float x, float z, float startY, float clearance, float toolRadius = 8.0f) const;
 	void FlatBitMachining(std::vector<int>& shapes, float height, float sampleSpacing = 0.1f, float toolDiameter = 10.0f);
+	void FinishMachining(std::vector<int>& shapes, const std::vector<float>& heightMap, float height, float sampleSpacing = 0.1f, float toolDiameter = 10.0f);
 	void NewMaterial(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset);
 	void SaveGCode(const char* filename);
 private:
