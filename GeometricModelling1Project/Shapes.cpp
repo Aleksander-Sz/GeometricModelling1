@@ -1636,25 +1636,25 @@ void BezierSurface::Serialize(nlohmann::json& j)
 	if (!isCylinder)
 		repeatRows = 0;
 	
-	int sizeU = controlPoints.size();
-	int sizeV = controlPoints[0].size();
-	for (size_t i = 0; i < sizeV; i++)
+	int sizeV = controlPoints.size();
+	int sizeU = controlPoints[0].size();
+	for (size_t j_idx = 0; j_idx < sizeV + repeatRows; j_idx++)
 	{
-		for (size_t k = 0; k < sizeU + repeatRows; k++)
+		for (size_t i = 0; i < sizeU; i++)
 		{
-			nlohmann::json pointJson = { {"id", ShapeTable::GetShapeID(controlPoints[k%sizeU][i%sizeV])} };
+			nlohmann::json pointJson = { { "id", ShapeTable::GetShapeID(controlPoints[j_idx % sizeV][i]) } };
 			j["controlPoints"].push_back(pointJson);
 		}
 	}
 	if (isCylinder)
 	{
 		if (isC2)
-			sizeU += 3;
+			sizeV += 3;
 		else
-			sizeU++;
+			sizeV++;
 	}
-	j["samples"]["u"] = subdivisionsV;
-	j["samples"]["v"] = subdivisionsU; // temporary, TODO: find the real cause
+	j["samples"]["u"] = subdivisionsU;
+	j["samples"]["v"] = subdivisionsV;
 	j["size"]["u"] = sizeU;
 	j["size"]["v"] = sizeV;
 	j["offsetDirectionFlipped"] = offsetDirectionFlipped;
@@ -3419,10 +3419,37 @@ std::vector<IntersectionPoint> Intersection::GetThePointsInOneDirection(TwoSurfa
 		do
 		{
 			newState = predicted;
-			newState.u1 += param.du1 * h;
-			newState.v1 += param.dv1 * h;
-			newState.u2 += param.du2 * h;
-			newState.v2 += param.dv2 * h;
+			float du1 = param.du1 * h;
+			float dv1 = param.dv1 * h;
+			float du2 = param.du2 * h;
+			float dv2 = param.dv2 * h;
+
+			// If this step exits a non-wrapping surface, clip it right onto the boundary
+			float tBoundary = 1.0f;
+			bool hitBoundary = false;
+			auto clipAxis = [&](float p, float dp, bool wrap) {
+				if (wrap) return;
+				if (p + dp < 0.0f && dp < -1e-8f) {
+					tBoundary = std::min(tBoundary, (0.0f - p) / dp);
+					hitBoundary = true;
+				}
+				else if (p + dp > 1.0f && dp > 1e-8f) {
+					tBoundary = std::min(tBoundary, (1.0f - p) / dp);
+					hitBoundary = true;
+				}
+				};
+			clipAxis(predicted.u1, du1, firstSurface->WrapU);
+			clipAxis(predicted.v1, dv1, firstSurface->WrapV);
+			clipAxis(predicted.u2, du2, secondSurface->WrapU);
+			clipAxis(predicted.v2, dv2, secondSurface->WrapV);
+
+			if (hitBoundary)
+				tBoundary = std::max(0.0f, tBoundary);
+
+			newState.u1 += du1 * tBoundary;
+			newState.v1 += dv1 * tBoundary;
+			newState.u2 += du2 * tBoundary;
+			newState.v2 += dv2 * tBoundary;
 
 			// Newton correction
 			bestGuess = NewtonCorrect(newState, param);
@@ -3436,39 +3463,35 @@ std::vector<IntersectionPoint> Intersection::GetThePointsInOneDirection(TwoSurfa
 			// Correct the step size
 			distance = aa::distance(candidate.point, previousPoint);
 			distance = std::max(distance, 1e-4f);
+
+			// If we hit a non-wrapping boundary within one step, accept the boundary point and stop
+			if (hitBoundary && distance < MAX_POINT_DISTANCE)
+			{
+				lastPoint = true;
+				if (distance < 0.01f)
+					skipPoint = true;
+				break;
+			}
+
 			h *= (AVG_POINT_DISTANCE / distance);
 			limit--;
 
-			// If the guess is withing the acceptable range, we can accept it and move on
+			// If the guess is within the acceptable range, we can accept it and move on
 			if (distance > MIN_POINT_DISTANCE && distance < MAX_POINT_DISTANCE)
 			{
-				TwoSurfacesState prev = bestGuess; // state before step
-				TwoSurfacesState next = newState;  // state after step
-
-				if (((newState.u1>1.0f || newState.u1 < 0.0f) && firstSurface->WrapU==false ) ||
-					((newState.u2>1.0f || newState.u2 < 0.0f) && secondSurface->WrapU==false ) ||
-					((newState.v1>1.0f || newState.v1 < 0.0f) && firstSurface->WrapV==false ) ||
-					((newState.v2>1.0f || newState.v2 < 0.0f) && secondSurface->WrapV==false )
-					)
-				{
-					lastPoint = true;
-					break;
-				}
-				//break;
-
-				// Let's keep the uv within the [0,1] domain
-				if (newState.u1 < 0.0f || newState.u1>1.0f)
+				// Let's keep the uv within the [0,1] domain (for wrapping axes)
+				if (newState.u1 < 0.0f || newState.u1 > 1.0f)
 					newState.u1 = fmod(newState.u1, 1.0f);
-				if (newState.v1 < 0.0f || newState.v1>1.0f)
+				if (newState.v1 < 0.0f || newState.v1 > 1.0f)
 					newState.v1 = fmod(newState.v1, 1.0f);
-				if (newState.u2 < 0.0f || newState.u2>1.0f)
+				if (newState.u2 < 0.0f || newState.u2 > 1.0f)
 					newState.u2 = fmod(newState.u2, 1.0f);
-				if (newState.v2 < 0.0f || newState.v2>1.0f)
+				if (newState.v2 < 0.0f || newState.v2 > 1.0f)
 					newState.v2 = fmod(newState.v2, 1.0f);
 
 				// Let's check if the points are looping
 				float distanceToInitial = aa::distance(candidate.point, initialPoint);
-				increasingDistance = std::max(aa::distance(candidate.point, initialPoint), increasingDistance);
+				increasingDistance = std::max(distanceToInitial, increasingDistance);
 				if (distanceToInitial < AVG_POINT_DISTANCE * 1.2f && distanceToInitial < increasingDistance)
 				{
 					isIntersectionLooped = true;

@@ -1096,6 +1096,57 @@ void PathCreator::FinishMachining(std::vector<int>& shapes, const std::vector<fl
 	for (const auto& pair : offsetSurfacesMap)
 		delete pair.second;
 
+	// Now let's create the edge machining lines
+	EdgeSegment segments[] = {
+		{ "Mast", "Sail", aa::vec3(-2.7f, 16.3f, -20.0f) },
+		{ "Mast", "Deck", aa::vec3(0.0f, 24.0f, -4.0f) },
+		{ "BridgeSide", "Deck", aa::vec3(42.0f, 25.2f, -3.4f) },
+		{ "FrontWindow", "HullSide", aa::vec3(-19.9f, 28.4f, 5.7f) },
+		{ "MiddleWindow", "HullSide", aa::vec3(9.4f, 28.4f, 5.7f) },
+		{ "BackWindow", "HullSide", aa::vec3(36.7f, 28.4f, 5.7f) },
+		{ "FrontWindow", "HullSide", aa::vec3(-19.9f, 25.9f, 15.6f) }, // Inside now
+		{ "MiddleWindow", "HullSide", aa::vec3(9.4f, 25.9f, 15.6f) },
+		{ "BackWindow", "HullSide", aa::vec3(36.7f, 25.9f, 15.6f) },
+	};
+	size_t numberOfSegments = sizeof(segments) / sizeof(segments[0]);
+
+	for (size_t i = 0; i < numberOfSegments; i++)
+	{
+		// First lookup the surface with the correct name
+		if (!surfaceMap.contains(segments[i].surface1))
+		{
+			std::cerr << "Surface not found: " << segments[i].surface1 << std::endl;
+			return;
+		}
+		if (!surfaceMap.contains(segments[i].surface2))
+		{
+			std::cerr << "Surface not found: " << segments[i].surface2 << std::endl;
+			return;
+		}
+		ISurface* originalSurface1 = surfaceMap[segments[i].surface1];
+		ISurface* originalSurface2 = surfaceMap[segments[i].surface2];
+		OffsetSurface offsetSurface1 = OffsetSurface(*originalSurface1, toolDiameter * 0.5f, OffsetSurface::ToolType::SPHERICAL);
+		OffsetSurface offsetSurface2 = OffsetSurface(*originalSurface2, toolDiameter * 0.5f, OffsetSurface::ToolType::SPHERICAL);
+		Intersection intersection = Intersection(&offsetSurface1, &offsetSurface2, segments[i].intersectionPoint);
+		// This is temporary, as a preview:
+		std::vector<int> lineIDs = intersection.ConvertToCurve();
+		int lineID = lineIDs[lineIDs.size() - 1];
+		ShapeTable::GetShapeByID(lineID)->setName("Machining line between " + segments[i].surface1 + " and " + segments[i].surface2);
+		shapes.push_back(lineID);
+		// Now let's save the line points
+		segments[i].line = intersection.getPoints();
+
+		// Now let's save the G-code commands for this edge segment
+		GCommand& last = commands.back();
+		commands.push_back(GCommand(CommandType::G01, last.x, safeY, last.z)); // Safe travel
+		commands.push_back(GCommand(CommandType::G01, segments[i].line.front().x, safeY, segments[i].line.front().z)); // Move to start of edge
+		for (const aa::vec3& point : segments[i].line)
+		{
+			float ycoord = point.y - toolDiameter * 0.5f; // Adjust for tool radius
+			if(ycoord > height)
+				commands.push_back(GCommand(CommandType::G01, point.x, ycoord, point.z));
+		}
+	}
 }
 // 2D cross product in XZ
 float PathCreator::crossXZ(const aa::vec3& a, const aa::vec3& b)

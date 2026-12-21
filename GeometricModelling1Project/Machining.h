@@ -82,6 +82,14 @@ struct PerimeterSegment
 	std::vector<aa::vec3> line;
 };
 
+struct EdgeSegment
+{
+	std::string surface1;
+	std::string surface2;
+	aa::vec3 intersectionPoint;
+	std::vector<aa::vec3> line;
+};
+
 class PathCreator
 {
 public:
