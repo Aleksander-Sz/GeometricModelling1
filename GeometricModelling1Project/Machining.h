@@ -76,6 +76,7 @@ private:
 	std::chrono::steady_clock::time_point lastTimestamp;
 	double currentStep = 0.0;
 	bool finishNow = false;
+	size_t uploadedSteps = 0;
 };
 
 struct PerimeterSegment

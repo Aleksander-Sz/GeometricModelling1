@@ -52,6 +52,11 @@ void PathSimulator::LoadGCode(const char* filename)
 		commands.push_back(GCommand(line));
 	}
 	file.close();
+
+	glBindBuffer(GL_ARRAY_BUFFER, VBO);
+	glBufferData(GL_ARRAY_BUFFER, (commands.size() + 1) * 3 * sizeof(float), nullptr, GL_DYNAMIC_DRAW);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	uploadedSteps = 0;
 }
 
 void PathSimulator::StartSimulation()
@@ -63,6 +68,7 @@ void PathSimulator::StartSimulation()
 	currentStep = 0.0;
 	lastTimestamp = std::chrono::high_resolution_clock::now();
 	finishNow = false;
+	uploadedSteps = 0;
 }
 
 void PathSimulator::FinishSimulation()
@@ -109,11 +115,15 @@ void PathSimulator::Draw(Shader& shader)
 
 			shader.use();
 			glBindVertexArray(VAO);
-			aa::mat4 model = aa::translate(headLocationInterpolated);
+			aa::mat4 model = aa::translate(headLocationInterpolated) * aa::scale(0.0f);
 			shader.setMat4("model", model);
 			shader.setVec3("color", aa::vec3(0.0f, 1.0f, 0.0f));
 			glPointSize(10.0f);
 			glDrawArrays(GL_POINTS, 0, 1);
+			shader.setMat4("model", aa::mat4::identity());
+			shader.setVec3("color", aa::vec3(0.5f, 1.0f, 0.5f));
+			glLineWidth(1.0f);
+			glDrawArrays(GL_LINE_STRIP, 0, uploadedSteps);
 
 			// Remove the material if the next segment is finished
 
@@ -131,7 +141,21 @@ void PathSimulator::Draw(Shader& shader)
 				finishNow = false;
 			}
 		}
+		while (simulationStep >= uploadedSteps)
+		{
+			float nextPos[3] = { commands[uploadedSteps].x, commands[uploadedSteps].y, commands[uploadedSteps].z };
+			glBindBuffer(GL_ARRAY_BUFFER, VBO);
+			glBufferSubData(GL_ARRAY_BUFFER, uploadedSteps * 3 * sizeof(float), sizeof(nextPos), nextPos);
+			uploadedSteps++;
+		}
 	}
+
+	shader.use();
+	glBindVertexArray(VAO);
+	shader.setMat4("model", aa::mat4::identity());
+	shader.setVec3("color", aa::vec3(0.5f, 1.0f, 0.5f));
+	glLineWidth(1.0f);
+	glDrawArrays(GL_LINE_STRIP, 0, uploadedSteps);
 	
 	glBindVertexArray(0);
 	
@@ -1344,7 +1368,8 @@ void PathCreator::K01Machining()
 				}
 			}
 		}
-		commands.push_back(GCommand(CommandType::G01, commands.back().x, 27.0f, commands.back().y));
+		GCommand& last = commands.back();
+		commands.push_back(GCommand(CommandType::G01, last.x, 27.0f, last.z));
 		
 	}
 	
