@@ -845,8 +845,7 @@ int main()
 			}
 			if (ImGui::Button("Create K01 Paths"))
 			{
-				std::vector<float> heights = scene->RenderHeightMap(machining.Simulator.Material.sizeX, machining.Simulator.Material.sizeZ, machining.Simulator.Material.resolutionX, machining.Simulator.Material.resolutionZ, machining.Simulator.Material.offset);
-				machining.Creator.FinishMachining(scene->shapes, heights, 15.0f, 0.1f, 1.0f);
+				machining.Creator.K01Machining();
 			}
 			static char gcodeSavePathBuffer[256] = "GCode/test.k16";
 			ImGui::InputText("Gcode Path##2", gcodeSavePathBuffer, IM_ARRAYSIZE(gcodeSavePathBuffer));

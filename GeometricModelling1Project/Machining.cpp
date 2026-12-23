@@ -1,4 +1,6 @@
 #include "Machining.h"
+#define NANOSVG_IMPLEMENTATION
+#include "nanosvg.h"
 
 PathSimulator::PathSimulator()
 {
@@ -748,6 +750,50 @@ float PathCreator::SampleSafeHeightMap(
 	return requiredY;
 }
 
+float PathCreator::SampleExactHeightMap(
+	const std::vector<float>& heightMap,
+	float x, float z, float startY, float toolRadius) const
+{
+	const unsigned int samplesX = resolutionX + 1;
+	const unsigned int samplesZ = resolutionZ + 1;
+	const float pixelWidth = sizeX / static_cast<float>(resolutionX);
+	const float pixelDepth = sizeZ / static_cast<float>(resolutionZ);
+	const float radiusSquared = toolRadius * toolRadius;
+
+	int minI = static_cast<int>(std::ceil((x - toolRadius - offset.x) / pixelWidth));
+	int maxI = static_cast<int>(std::floor((x + toolRadius - offset.x) / pixelWidth));
+	int minJ = static_cast<int>(std::ceil((z - toolRadius - offset.z) / pixelDepth));
+	int maxJ = static_cast<int>(std::floor((z + toolRadius - offset.z) / pixelDepth));
+
+	if (maxI < 0 || minI > static_cast<int>(resolutionX) || maxJ < 0 || minJ > static_cast<int>(resolutionZ))
+		return startY;
+
+	minI = std::clamp(minI, 0, static_cast<int>(resolutionX));
+	maxI = std::clamp(maxI, 0, static_cast<int>(resolutionX));
+	minJ = std::clamp(minJ, 0, static_cast<int>(resolutionZ));
+	maxJ = std::clamp(maxJ, 0, static_cast<int>(resolutionZ));
+
+	float requiredY = startY;
+	for (int j = minJ; j <= maxJ; j++)
+	{
+		float vz = offset.z + j * pixelDepth;
+		float dz = z - vz;
+		for (int i = minI; i <= maxI; i++)
+		{
+			float vx = offset.x + i * pixelWidth;
+			float dx = x - vx;
+			float dist2 = dx * dx + dz * dz;
+			if (dist2 > radiusSquared)
+				continue;
+
+			float h = heightMap[static_cast<size_t>(j) * samplesX + i];
+			float candidateY = h + std::sqrt(radiusSquared - dist2) - toolRadius;
+			requiredY = std::max(requiredY, candidateY);
+		}
+	}
+	return requiredY;
+}
+
 void PathCreator::FlatBitMachining(std::vector<int>& shapes, float height, float sampleSpacing, float toolDiameter)
 {
 	std::unordered_map<std::string, ISurface*> surfaceMap;
@@ -848,10 +894,10 @@ void PathCreator::FlatBitMachining(std::vector<int>& shapes, float height, float
 	// Preparing for the zig-zag machining pattern
 	// The pattern will start at x = -75, y = height, z = -75 and continue creating lines along the X axis until x = 75, every 8 mm along the Z axis
 	// How many lines do we need? (some of them will be two lines on either side)
-	float lineSpacing = 0.8f * toolDiameter; // 80% of the tool diameter
+	float lineSpacing = 0.9f * toolDiameter; // 80% of the tool diameter
 	size_t numberOfZLines = sizeX / lineSpacing + 2;
-	std::vector<float> topPerimeterZ(numberOfZLines, -1000.0f);
-	std::vector<float> bottomPerimeterZ(numberOfZLines, 1000.0f);
+	std::vector<float> topPerimeterZ(numberOfZLines, -75.0f);
+	std::vector<float> bottomPerimeterZ(numberOfZLines, 75.0f);
 
 	// Helper: records where edge (p1 -> p2) crosses each zig-zag line's X coordinate
 	auto updatePerimeterBounds = [&](const aa::vec3& p1, const aa::vec3& p2)
@@ -979,7 +1025,7 @@ void PathCreator::FinishMachining(std::vector<int>& shapes, const std::vector<fl
 
 	commands.clear();
 	float toolRadius = toolDiameter * 0.5f;
-	float safeY = 60.0f;
+	float safeY = 27.0f;
 	float maxDirectMove = std::max(stepOver, stepAlong) * 2.5f;
 	aa::vec3 lastPos(0.0f, safeY, 0.0f);
 	bool inCut = false;
@@ -1057,7 +1103,7 @@ void PathCreator::FinishMachining(std::vector<int>& shapes, const std::vector<fl
 				// Small tolerance absorbs discrete heightmap pixel conservatism on steep walls.
 				if (valid)
 				{
-					float minSafeY = SampleSafeHeightMap(heightMap, tip.x, tip.z, height, 0.0f, toolRadius);
+					float minSafeY = SampleExactHeightMap(heightMap, tip.x, tip.z, height, toolRadius);
 					float gougeTolerance = 0.25f;
 					if (tip.y < minSafeY - gougeTolerance)
 						valid = false;
@@ -1107,6 +1153,9 @@ void PathCreator::FinishMachining(std::vector<int>& shapes, const std::vector<fl
 		{ "FrontWindow", "HullSide", aa::vec3(-19.9f, 25.9f, 15.6f) }, // Inside now
 		{ "MiddleWindow", "HullSide", aa::vec3(9.4f, 25.9f, 15.6f) },
 		{ "BackWindow", "HullSide", aa::vec3(36.7f, 25.9f, 15.6f) },
+		{ "Deck", "BridgeFront", aa::vec3(31.3f, 20.4f, -2.9f) },
+		{ "Deck", "BridgeBack", aa::vec3(53.3f, 20.4f, -2.9f) },
+		{ "Deck", "FrontFloor", aa::vec3(-27.7f, 19.0f, -2.4f) },
 	};
 	size_t numberOfSegments = sizeof(segments) / sizeof(segments[0]);
 
@@ -1234,6 +1283,7 @@ void PathCreator::SaveGCode(const char* filename)
 	if (!file.is_open())
 		return; // Failed to open file
 	file << std::fixed << std::setprecision(3);
+	size_t i = 3;
 	for (const GCommand& cmd : commands)
 	{
 		std::string commandStr;
@@ -1248,11 +1298,90 @@ void PathCreator::SaveGCode(const char* filename)
 		default:
 			continue; // Skip undefined commands
 		}
-		file << commandStr
-			<< " X" << -cmd.x // Negate X for G-code
-			<< " Y" << cmd.z  // Swap Y and Z for G-code
-			<< " Z" << cmd.y  // Swap Y and Z for G-code
+		file << "N" << i
+			<< commandStr
+			<< "X" << -cmd.x // Negate X for G-code
+			<< "Y" << cmd.z  // Swap Y and Z for G-code
+			<< "Z" << cmd.y  // Swap Y and Z for G-code
 			<< "\n";
+		i++;
 	}
 	file.close();
+}
+
+void PathCreator::K01Machining()
+{
+	struct NSVGimage* image;
+	std::string svgFilePath[] = { "LogoMINI.svg","text.svg","cadcam.svg"};
+
+	float scale[] = { 0.1f, 0.2f, 0.3f };
+	float offsetX[] = { -88.93f, -180.98f, -100.0f };
+	float offsetY[] = { -86.25f, -27.33f, -25.0f};
+	float offset2X[] = { -50.0f, 15.0f, 40.0f };
+	float offset2Y[] = { 50.0f, 50.0f, -50.0f };
+
+	for (size_t f = 0; f < 3; f++)
+	{
+		image = nsvgParseFromFile(svgFilePath[f].c_str(), "px", 96);
+		bool first = true;
+		printf("size: %f x %f\n", image->width, image->height);
+		for (NSVGshape* shape = image->shapes; shape != NULL; shape = shape->next) {
+			for (NSVGpath* path = shape->paths; path != NULL; path = path->next) {
+				for (int i = 0; i < path->npts; i++) {
+					path->pts[i * 2] = (path->pts[i * 2] + offsetX[f]) * scale[f] + offset2X[f];
+					path->pts[i * 2 + 1] = (path->pts[i * 2 + 1] + offsetY[f]) * scale[f] + offset2Y[f];
+				}
+				for (int i = 0; i < path->npts - 1; i += 3) {
+					float* p = &path->pts[i * 2];
+					if (first)
+					{
+						commands.push_back(GCommand(CommandType::G01, p[0], 27.0f, p[1]));
+						first = false;
+					}
+					commands.push_back(GCommand(CommandType::G01, p[0], 15.5f, p[1])); // Move above the start point
+					DrawBezier(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
+					commands.push_back(GCommand(CommandType::G01, p[6], 15.5f, p[7])); // Move up
+				}
+			}
+		}
+		commands.push_back(GCommand(CommandType::G01, commands.back().x, 27.0f, commands.back().y));
+		
+	}
+	
+}
+
+void PathCreator::DrawBezier(float p1x, float p1y, float p2x, float p2y, float p3x, float p3y, float p4x, float p4y)
+{
+	// first let's calculate the polyline length
+	float l1 = std::sqrt((p2x - p1x) * (p2x - p1x) + (p2y - p1y) * (p2y - p1y));
+	float l2 = std::sqrt((p3x - p2x) * (p3x - p2x) + (p3y - p2y) * (p3y - p2y));
+	float l3 = std::sqrt((p4x - p3x) * (p4x - p3x) + (p4y - p3y) * (p4y - p3y));
+	float totalLength = l1 + l2 + l3;
+	float step = 1.0f / (totalLength / 0.5f); // 0.2 mm steps
+	float t = 0.0f;
+	while (t <= 1.0f)
+	{
+		// Layer 1: Interpolate between the 4 original control points
+		float ax = p1x + t * (p2x - p1x);
+		float ay = p1y + t * (p2y - p1y);
+
+		float bx = p2x + t * (p3x - p2x);
+		float by = p2y + t * (p3y - p2y);
+
+		float cx = p3x + t * (p4x - p3x);
+		float cy = p3y + t * (p4y - p3y);
+
+		// Layer 2: Interpolate between the 3 resulting points
+		float dx = ax + t * (bx - ax);
+		float dy = ay + t * (by - ay);
+
+		float ex = bx + t * (cx - bx);
+		float ey = by + t * (cy - by);
+
+		// Layer 3: Final point on the curve at parameter t
+		float x = dx + t * (ex - dx);
+		float y = dy + t * (ey - dy);
+		commands.push_back(GCommand(CommandType::G01, x, 14.5, y));
+		t += step;
+	}
 }

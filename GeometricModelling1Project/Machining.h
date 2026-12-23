@@ -8,6 +8,9 @@
 #include <filesystem>
 #include "Shapes.h"
 #include <iomanip>
+#include <string.h>
+#include <stdio.h>
+#include <math.h>
 
 enum CommandType
 {
@@ -100,10 +103,14 @@ public:
 		float clearance, float sampleSpacing, const std::vector<float>& heightMap);
 	float SampleSafeHeightMap(
 		const std::vector<float>& heightMap, float x, float z, float startY, float clearance, float toolRadius = 8.0f) const;
+	float SampleExactHeightMap(
+		const std::vector<float>& heightMap, float x, float z, float startY, float toolRadius) const;
 	void FlatBitMachining(std::vector<int>& shapes, float height, float sampleSpacing = 0.1f, float toolDiameter = 10.0f);
 	void FinishMachining(std::vector<int>& shapes, const std::vector<float>& heightMap, float height, float sampleSpacing = 0.1f, float toolDiameter = 10.0f);
 	void NewMaterial(float _x, float _z, unsigned int _resolutionX, unsigned int _resolutionZ, aa::vec3 _offset);
 	void SaveGCode(const char* filename);
+	void K01Machining();
+	void DrawBezier(float p1x, float p1y, float p2x, float p2y, float p3x, float p3y, float p4x, float p4y);
 private:
 	std::vector<GCommand> commands;
 	unsigned int resolutionX = 1000, resolutionZ = 1000;
